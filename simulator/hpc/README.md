@@ -30,7 +30,11 @@ sbatch simulator/hpc/stage1_data.sh
 Install vLLM (`pip install vllm`, matching your cluster's CUDA). In `.env` set:
 
 - `GOAL_CARD_MODEL`: the Hugging Face id of the model to serve (an Ollama tag such as `qwen3.5:latest` will not work).
-- `GOAL_CARD_MAX_INPUT_CHARS=24000` (the job serves 16k tokens of context).
+- `VLLM_MAX_LEN=65536` and `CARD_WORKERS=8` (see `.env.example`). Goal cards read the whole conversation, uncut.
+  Estimated share of sessions that fit (about 3.5 chars per token): 16k 88%, 32k 95%, 64k 98%, 128k 99%.
+  Longer windows need more GPU memory; lower either value if the server runs out. Sessions that do not fit are
+  logged as `context_overflow` and retried on the next run, e.g. with a larger window. Remove the old
+  `GOAL_CARD_MAX_INPUT_CHARS` line; it is no longer read.
 - `GOAL_CARD_REASONING_EFFORT=` (empty). If the model "thinks" by default, turn that off with the server flag your
   vLLM version supports, via `VLLM_EXTRA_ARGS`; otherwise cards fail to parse.
 

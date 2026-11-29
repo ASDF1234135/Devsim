@@ -96,7 +96,7 @@ def session_checkpoints(g):
             "agent_turn_s": (t_end - t_start).total_seconds() if pd.notna(t_end) and pd.notna(t_start) else None,
             "user_latency_s": (nxt.timestamp - t_end).total_seconds() if nxt is not None and pd.notna(nxt.timestamp) and pd.notna(t_end) else None,
             "queued_msgs": int((q.queue_op_subtype == "user_prompt_enqueued").sum()),
-            "first_prompt": hist[0][:2000] if hist else "",  # never the reply being predicted
+            "first_prompt": hist[0] if hist else "",  # never the reply being predicted
         })
         if nxt is not None: hist.append(nxt.content or "")
     return rows
