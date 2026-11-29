@@ -12,8 +12,9 @@ D = Path(__file__).resolve().parents[2] / "data"
 s = pd.read_parquet(D / "raw/SWE-chat/sessions.parquet", columns=["session_id", "repo_id", "user_id", "agent"])
 cp = pd.read_parquet(D / "processed/checkpoints.parquet")
 cp = cp.drop(columns=["split", "comp", "agent", "user_id", "repo_id"], errors="ignore")  # safe to rerun
-(D / "splits").mkdir(exist_ok=True)
-swt = pd.read_parquet(D / "processed/swt_mapping.parquet")
+(D / "splits").mkdir(parents=True, exist_ok=True)
+(D / "reports").mkdir(parents=True, exist_ok=True)
+swt = pd.read_parquet(D / "swt/swt_mapping.parquet")
 
 par = {}
 def find(x):
@@ -83,6 +84,6 @@ report = {
     "time_model_v0": time_model,
     "no_calibration_data_types": [t for t, n in dv.agent_turn_type.value_counts().items() if n < 200],
 }
-(D / "splits/stage1_report.json").write_text(json.dumps(report, indent=2, default=str))
+(D / "reports/stage1_report.json").write_text(json.dumps(report, indent=2, default=str))
 print(json.dumps({k: report[k] for k in ("split_sessions", "split_checkpoints", "no_op_rate_by_split", "baselines_dev_no_op", "real_vs_real_floor_full", "leave_one_agent_out_folds", "behaviour_share_by_split")}, indent=1, default=str))
 print(table(behaviour))

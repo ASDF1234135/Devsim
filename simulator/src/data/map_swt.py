@@ -30,5 +30,6 @@ for r in t.itertuples():
     rows.append({"task_id": r.task_id, "repo": r.repo, "n_excerpts": len(ex), "n_candidates": len(cand),
                  "match_score": best[0], "session_id": best[1] if best[0] >= 0.5 else None})
 m = pd.DataFrame(rows)
-m.to_parquet(D / "processed/swt_mapping.parquet", index=False)
+(D / "swt").mkdir(parents=True, exist_ok=True)
+m.to_parquet(D / "swt/swt_mapping.parquet", index=False)
 print("mapped:", m.session_id.notna().sum(), "of", len(m), "| candidates exist for", (m.n_candidates > 0).sum())

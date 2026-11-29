@@ -117,11 +117,12 @@ if __name__ == "__main__":
     assert multi[0]["agent_response"] == "a1?\n\n" + "x" * 9000 and not multi[0]["ends_with_question"]
     pre = _check([("assistant_response", "a0"), ("user_prompt", "p1")])
     assert pre[0]["first_prompt"] == "" and pre[1]["first_prompt"] == "p1"
-    c = pd.read_parquet(D / "processed/conv_slim.parquet")
+    c = pd.read_parquet(D / "interim/conv_slim.parquet")
     out = []
     for sid, g in c.groupby("session_id", sort=False):
         out += session_checkpoints(g)
     cp = pd.DataFrame(out)
     cp["checkpoint_id"] = cp.session_id + "#t" + cp.idx.astype(str)
+    (D / "processed").mkdir(parents=True, exist_ok=True)
     cp.to_parquet(D / "processed/checkpoints.parquet", index=False)
     print(cp.shape, cp.agent_turn_type.value_counts().to_dict(), cp.real_action.value_counts().to_dict())

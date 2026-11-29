@@ -10,7 +10,7 @@ COLS = ["session_id", "turn_number", "role", "turn_type", "content", "queue_op_s
 CAP = {"tool_result": 400, "tool_use": 0}
 
 src = pq.ParquetFile(D / "raw/SWE-chat/conversations.parquet")
-(D / "processed").mkdir(exist_ok=True)
+(D / "interim").mkdir(parents=True, exist_ok=True)
 w = None
 for i in range(src.num_row_groups):
     df = src.read_row_group(i, columns=COLS).to_pandas()
@@ -23,7 +23,7 @@ for i in range(src.num_row_groups):
     if w is None:  # first group can have all-null columns, so pin the schema from the source
         sch = pa.schema([src.schema_arrow.field(c) for c in COLS if c != "tool_input_json"] +
                         [pa.field("input_chars", pa.int32()), pa.field("content_chars", pa.int32())])
-        w = pq.ParquetWriter(D / "processed/conv_slim.parquet", sch)
+        w = pq.ParquetWriter(D / "interim/conv_slim.parquet", sch)
     t = t.select(w.schema.names).cast(w.schema)
     w.write_table(t)
     if i % 100 == 0: print(i, src.num_row_groups, flush=True)

@@ -48,7 +48,7 @@ Check the pass and parse-failure counts in the log and read some cards before th
 CARD_LIMIT=0 sbatch simulator/hpc/stage1_models.sh      # all dev + train; rerun to resume
 ```
 
-Delete `simulator/data/processed/goal_cards_*.jsonl` after changing model or prompt: resume skips existing sessions.
+Delete `simulator/data/cards/goal_cards_*.jsonl` after changing model or prompt: resume skips existing sessions.
 Cards made with an older prompt version stop the script, so move or delete them first. Keep
 `GOAL_CARD_MAX_TOKENS=1500` in `.env`: the source-tagged format is longer.
 
@@ -88,7 +88,7 @@ sbatch simulator/hpc/stage1_d3.sh                                          # d3-
 ```
 
 - It uses the same dev checkpoints and the same state text as the prompt-based LLM baseline for equal `--n`.
-- Report: `simulator/data/splits/d3_baseline.json` (log loss, Brier, accuracy, macro-F1, ECE, distribution gap,
+- Report: `simulator/data/reports/d3_baseline.json` (log loss, Brier, accuracy, macro-F1, ECE, distribution gap,
   next to the empirical-frequency baseline on the same rows). Each run overwrites it, so copy it before running
   another size. Calls: `simulator/data/logs/d3_calls.jsonl`.
 - Loading in-process runs Python code from the model repository (`trust_remote_code`). Revisions are pinned in
@@ -102,13 +102,15 @@ sbatch simulator/hpc/stage1_d3.sh                                          # d3-
 All baselines and the real-vs-real floor use the same scoring (`src/data/metrics.py`): distribution gaps in nats,
 within turn type, smoothed. Compare a model with `floor_at_same_n`, not the full-data floor: small samples
 inflate the gap. To rescore saved runs into one table without calling a model (writes only
-`splits/baseline_comparison.json`):
+`reports/baseline_comparison.json`):
 
 ```bash
 python simulator/src/data/compare_baselines.py
 ```
 
-`simulator/data/splits/` has the reports. To send results through Hugging Face (private dataset repo, needs a
+`simulator/data/reports/` has the reports (folder guide: `simulator/docs/data_layout.md`). Data from before
+the current layout is moved by `python simulator/src/data/migrate_data.py`, which the job scripts run first.
+To send results through Hugging Face (private dataset repo, needs a
 write token):
 
 ```bash

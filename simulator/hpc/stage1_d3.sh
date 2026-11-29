@@ -21,5 +21,6 @@ if [ -n "$REQUESTED_MODEL" ]; then export D3_MODEL="$REQUESTED_MODEL"; fi
 export HF_HOME=/home/$USER/mg61_scratch/chunheng/huggingface
 
 nvidia-smi --query-gpu=name,memory.total --format=csv
+python simulator/src/data/migrate_data.py   # no-op once the data uses the current layout
 python simulator/src/data/d3_baseline.py --n "${BASELINE_N:-500}"
 echo "stage1 d3 baseline done"

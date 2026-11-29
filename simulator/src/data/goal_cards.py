@@ -117,7 +117,8 @@ def main():
                          columns=["session_id", "idx", "first_prompt", "agent_response", "real_message"])
     # sessions without any user prompt have no user intent to reconstruct
     sids = cp[cp.first_prompt != ""].session_id.drop_duplicates().sample(frac=1, random_state=0).tolist()
-    out = D / f"processed/goal_cards_{a.split}.jsonl"
+    out = D / f"cards/goal_cards_{a.split}.jsonl"
+    out.parent.mkdir(exist_ok=True)
     prev = [json.loads(l) for l in out.open(encoding="utf8")] if out.exists() else []
     if any(r.get("card_version") != CARD_VERSION for r in prev):
         sys.exit(f"{out} holds cards from an older prompt; move or delete it, then rerun")

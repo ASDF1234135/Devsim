@@ -36,5 +36,6 @@ while len(res) < 50:
 acc, auc = np.array(res).T
 out = {"pairs": len(res), "eligible_developers": len(users), "accuracy_mean": float(acc.mean()),
        "accuracy_p10_p90": [float(np.percentile(acc, 10)), float(np.percentile(acc, 90))], "auc_mean": float(auc.mean())}
-(D / "splits/disc_floor.json").write_text(json.dumps(out, indent=1))
+(D / "reports").mkdir(exist_ok=True)
+(D / "reports/disc_floor.json").write_text(json.dumps(out, indent=1))
 print(out)

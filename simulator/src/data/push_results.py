@@ -1,15 +1,15 @@
 """Upload Stage 1 results to a PRIVATE Hugging Face dataset repo (needs a write-scoped HF_TOKEN).
   python simulator/src/data/push_results.py <user-or-org>/<repo>
 The files derive from gated SWE-chat data (user-written content), so the repo must stay private.
-Not uploaded: raw data, conv_slim and checkpoints.parquet (un-anonymized; rebuild them instead).
+Not uploaded: raw data, interim files, logs and checkpoints.parquet (un-anonymized; rebuild them instead).
 """
 import sys
 from pathlib import Path
 from huggingface_hub import HfApi
 
 D = Path(__file__).resolve().parents[2] / "data"
-ALLOW = ["splits/*", "processed/example_bank_train.parquet", "processed/length_stats_train.json",
-         "processed/goal_cards_*.jsonl", "processed/swt_gold.jsonl", "processed/swt_mapping.parquet"]
+ALLOW = ["splits/*", "reports/*", "cards/goal_cards_*.jsonl", "swt/*",
+         "processed/example_bank_train.parquet", "processed/length_stats_train.json"]
 
 if len(sys.argv) != 2:
     sys.exit(__doc__)

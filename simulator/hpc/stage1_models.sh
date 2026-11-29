@@ -17,6 +17,7 @@ cd "${SLURM_SUBMIT_DIR:-$PWD}"
 module load miniforge3
 conda activate devsim
 set -a; source .env; set +a      # GOAL_CARD_* settings
+python simulator/src/data/migrate_data.py   # no-op once the data uses the current layout
 
 PORT="${VLLM_PORT:-$((8000 + ${SLURM_JOB_ID:-0} % 1000))}"
 export HF_HOME=/home/$USER/mg61_scratch/chunheng/huggingface

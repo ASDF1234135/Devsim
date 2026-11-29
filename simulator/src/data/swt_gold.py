@@ -8,10 +8,10 @@ import numpy as np, pandas as pd
 
 D = Path(__file__).resolve().parents[2] / "data"
 t = pd.read_parquet(D / "raw/swe_together/data/test-00000-of-00001.parquet").set_index("task_id")
-m = pd.read_parquet(D / "processed/swt_mapping.parquet").dropna(subset=["session_id"]).sort_values("task_id")
+m = pd.read_parquet(D / "swt/swt_mapping.parquet").dropna(subset=["session_id"]).sort_values("task_id")
 order = np.random.default_rng(0).permutation(len(m))
 live = np.where(order < len(m) // 2, "live-dev", "live-test")
-with open(D / "processed/swt_gold.jsonl", "w", encoding="utf8") as f:
+with open(D / "swt/swt_gold.jsonl", "w", encoding="utf8") as f:
     for r, split in zip(m.itertuples(), live):
         f.write(json.dumps({"task_id": r.task_id, "session_id": r.session_id, "match_score": r.match_score,
                             "live_split": split, "intents": json.loads(t.loc[r.task_id].oracle_intents)},

@@ -15,6 +15,7 @@ module load miniforge3
 conda activate devsim
 : "${HF_TOKEN:?export HF_TOKEN (account must have accepted the SWE-chat access terms)}"
 S=simulator/src/data
+python simulator/src/data/migrate_data.py   # no-op once the data uses the current layout
 
 python $S/fetch.py            # ~6.5 GB; if compute nodes have no internet, run this line on the login node
 python $S/slim.py

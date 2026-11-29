@@ -4,7 +4,7 @@ d3 answers one typed `choice` question and returns a probability per option.
   D3_ENDPOINT unset : load the model in this process with transformers (the model card's quickstart)
   D3_ENDPOINT set   : POST <endpoint> in the /v1/systemone format (vLLM, d3_server.py or Semantic Router)
   python simulator/src/data/d3_baseline.py --n 500
-Every call goes to data/logs/d3_calls.jsonl; the report to data/splits/d3_baseline.json.
+Every call goes to data/logs/d3_calls.jsonl; the report to data/reports/d3_baseline.json.
 """
 import argparse, json, os, time, urllib.request
 from pathlib import Path
@@ -110,7 +110,8 @@ def main():
     out = {"model": model, **backend, "requested": len(dv), "answered": int(sum(kept)),
            "median_input_tokens": float(np.median(tokens)), "seconds": round(time.time() - t0, 1),
            **evaluate(cp, answered, {"d3_zero_shot": np.array(P)})}
-    (D / "splits/d3_baseline.json").write_text(json.dumps(out, indent=1))
+    (D / "reports").mkdir(exist_ok=True)
+    (D / "reports/d3_baseline.json").write_text(json.dumps(out, indent=1))
     print(table(out))
 
 

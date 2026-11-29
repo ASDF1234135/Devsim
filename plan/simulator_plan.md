@@ -315,7 +315,7 @@ The default is **SWT**, i.e. what the SWE-Together simulator sees; P0–P3 are k
 
 ```
 simulator/
-  configs/   data/{raw,processed,splits}/   docs/   runs/   CHANGELOG.md
+  configs/   data/{raw,interim,processed,splits,swt,cards,reports,logs}/   docs/   runs/   CHANGELOG.md
   models/    # example-bank indexes, length and style statistics, calibration artifacts, (if any) LoRA weights (versioned)
   src/{llm, schemas, data, sim, stages, disc, adapters, eval}/
 ```

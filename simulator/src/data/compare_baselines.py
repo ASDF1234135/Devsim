@@ -1,6 +1,6 @@
 """Rescore every saved baseline run with the shared metrics, without calling any model.
 
-Reads checkpoints.parquet and the call logs in data/logs/; writes data/splits/baseline_comparison.json and
+Reads checkpoints.parquet and the call logs in data/logs/; writes data/reports/baseline_comparison.json and
 changes nothing else.   python simulator/src/data/compare_baselines.py
 """
 import json
@@ -52,12 +52,13 @@ def main():
     if answered:
         rows = rows_for(by_id, [a[0] for a in answered])
         assert list(rows.behaviour) == [a[2] for a in answered], "labels changed since the run"
-        old = D / "splits/d3_baseline.json"
+        old = D / "reports/d3_baseline.json"
         reports["d3_run"] = {"model": json.loads(old.read_text())["model"] if old.exists() else None,
                              "requested": len(answers),
                              **evaluate(cp, rows, {"d3_zero_shot": np.array([a[1] for a in answered])})}
 
-    (D / "splits/baseline_comparison.json").write_text(json.dumps(reports, indent=1))
+    (D / "reports").mkdir(exist_ok=True)
+    (D / "reports/baseline_comparison.json").write_text(json.dumps(reports, indent=1))
     print("floor, full halves (js):", {k: reports["real_vs_real_floor_full"]["js"][k] for k in ("mean", "ci95")})
     for name, r in reports.items():
         if "results" in r:

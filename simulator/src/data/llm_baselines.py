@@ -98,5 +98,6 @@ if __name__ == "__main__":
     for (method, finish, kind), n in failures.most_common():
         print(f"failures: method={method} finish_reason={finish} kind={kind} count={n}")
     out = {"model": model, **evaluate(cp, dv, {k: np.array(v) for k, v in preds.items()})}
-    (D / "splits/llm_baselines.json").write_text(json.dumps(out, indent=1))
+    (D / "reports").mkdir(exist_ok=True)
+    (D / "reports/llm_baselines.json").write_text(json.dumps(out, indent=1))
     print(table(out))

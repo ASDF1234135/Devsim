@@ -315,7 +315,7 @@ simulator 與 `FS` 之間沒有任何直接連線：這是規則 5 的圖示。
 
 ```
 simulator/
-  configs/   data/{raw,processed,splits}/   docs/   runs/   CHANGELOG.md
+  configs/   data/{raw,interim,processed,splits,swt,cards,reports,logs}/   docs/   runs/   CHANGELOG.md
   models/    # 示例庫索引、長度與風格統計、校準 artifact、（若有）LoRA 權重（含版本）
   src/{llm, schemas, data, sim, stages, disc, adapters, eval}/
 ```
