@@ -2,8 +2,10 @@
 Uses the same local endpoint as the goal cards (.env). They emit one label, not probabilities,
 so report accuracy and the label-distribution gap (JS, nats), next to empirical-frequency sampling.
   python simulator/src/data/llm_baselines.py --n 100
+Every call (raw reply, finish_reason, parse error) goes to data/logs/llm_baselines_calls.jsonl.
 """
 import argparse, json, os
+from collections import Counter
 from pathlib import Path
 import numpy as np, pandas as pd
 from dotenv import load_dotenv
@@ -18,6 +20,13 @@ ASK = ("You are a developer working with a coding agent. The agent just finished
        "correction (correct the agent), failure_report (report something failed), rejection (reject the work).")
 
 
+def parse_label(text):
+    """(label, None) or ("parse_failed", why)."""
+    try: x = json.loads(text)["behaviour"]
+    except (ValueError, KeyError, TypeError) as e: return "parse_failed", f"{type(e).__name__}: {e}"
+    return (x, None) if x in LABELS else ("parse_failed", f"unknown label: {x!r}")
+
+
 def js(a, b):
     p, q = (np.array([(x == l).sum() for l in LABELS], float) + 0.2 for x in (a, b))
     p, q = p / p.sum(), q / q.sum(); m = (p + q) / 2
@@ -25,6 +34,8 @@ def js(a, b):
 
 
 if __name__ == "__main__":
+    assert parse_label('{"behaviour": "no_op"}') == ("no_op", None)
+    assert all(parse_label(t)[0] == "parse_failed" for t in (None, '{"behaviour": "no', '{"x": 1}', '{"behaviour": "maybe"}', '[1]'))
     ap = argparse.ArgumentParser(); ap.add_argument("--n", type=int, default=100); a = ap.parse_args()
     load_dotenv(ROOT / ".env")
     model = os.environ["GOAL_CARD_MODEL"]
@@ -38,13 +49,27 @@ if __name__ == "__main__":
     rng = np.random.default_rng(0)
     preds = {"empirical_sample": [rng.choice(LABELS, p=freq.loc[t] / freq.loc[t].sum()) for t in dv.agent_turn_type]}
 
-    def ask(system, user):
+    (D / "logs").mkdir(exist_ok=True)
+    log = (D / "logs/llm_baselines_calls.jsonl").open("w", encoding="utf8")  # one run per file
+    failures = Counter()
+
+    def ask(system, user, meta):
         r = client.chat.completions.create(model=model, temperature=0.7, seed=0, max_tokens=30,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             response_format={"type": "json_object"}, extra_body={"reasoning_effort": effort} if effort else None)
-        try: x = json.loads(r.choices[0].message.content)["behaviour"]
-        except (ValueError, KeyError, TypeError): return "parse_failed"
-        return x if x in LABELS else "parse_failed"
+        choice = r.choices[0]
+        extra = choice.message.model_extra or {}  # servers that split off "thinking" return it here
+        x, why = parse_label(choice.message.content)
+        row = {**meta, "pred": x, "error": why, "finish_reason": choice.finish_reason,
+               "completion_tokens": r.usage.completion_tokens if r.usage else None,
+               "raw": choice.message.content, "reasoning": extra.get("reasoning_content") or extra.get("reasoning")}
+        print(json.dumps(row, ensure_ascii=False), file=log, flush=True)
+        if why:
+            key = (meta["method"], choice.finish_reason, why.split(":")[0])
+            failures[key] += 1
+            if failures[key] <= 3:  # a few examples in the job log; all of them are in the jsonl
+                print("PARSE FAIL", key, why[:150], "raw=", repr(choice.message.content)[:300], flush=True)
+        return x
 
     for name in ("persona_only", "prompt_based"):
         preds[name] = []
@@ -55,9 +80,12 @@ if __name__ == "__main__":
                 system = ASK
                 user = anon(f"Task: {r.first_prompt[:800]}\nYour earlier messages: {r.prefix_user[-1000:]}\n"
                             f"Agent turn type: {r.agent_turn_type}\nAgent's last reply: {r.agent_last_response[:1200]}")
-            preds[name].append(ask(system, user))
+            preds[name].append(ask(system, user, {"method": name, "checkpoint_id": r.checkpoint_id, "truth": r.behaviour}))
             if i % 10 == 0: print(name, i, flush=True)
 
+    log.close()
+    for (method, finish, kind), n in failures.most_common():
+        print(f"failures: method={method} finish_reason={finish} kind={kind} count={n}")
     y = dv.behaviour.to_numpy()
     out = {"n": len(dv), "model": model, "majority_class_acc": float((y == tr.behaviour.mode()[0]).mean())}
     for k, v in preds.items():

@@ -107,7 +107,7 @@ def main():
         later = [m for m in g.sort_values("idx").real_message.dropna() if norm(m)[:200] != norm(first)[:200]]
         later = [anon(m) for m in later]
         msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": transcript(g, cap)}]
-        rec, t0 = {"session_id": sid, "model": model, "card": None, "leaks": None, "error": None}, time.time()
+        rec, t0 = {"session_id": sid, "model": model, "card": None, "leaks": None, "error": None, "attempt_log": []}, time.time()
         for attempt in (1, 2):
             resp = client.chat.completions.create(  # connection errors abort the run on purpose
                 model=model, messages=msgs, temperature=0, seed=0,
@@ -115,14 +115,19 @@ def main():
                 response_format={"type": "json_object"},
                 extra_body={"reasoning_effort": effort} if effort else None)
             text = resp.choices[0].message.content or ""
+            step = {"attempt": attempt, "finish_reason": resp.choices[0].finish_reason,
+                    "completion_tokens": resp.usage.completion_tokens if resp.usage else None}
+            rec["attempt_log"].append(step)
             try:
                 card = parse_card(text)
             except (ValueError, AssertionError) as e:
                 rec["error"] = f"parse: {e}"
+                step.update(error=rec["error"], raw=text)
                 continue
             hits = leaks(card, anon(first), later)
             rec.update(card=card, leaks=len(hits), error=None, attempts=attempt)
             if not hits: break
+            step.update(error="leak", leaked_spans=hits[:5], raw=text)
             msgs += [{"role": "assistant", "content": text},
                      {"role": "user", "content": "These spans were copied from later messages; rewrite the JSON without them: " + json.dumps(hits[:5], ensure_ascii=False)}]
         rec["passed_audit"] = rec["card"] is not None and rec["leaks"] == 0
@@ -134,11 +139,13 @@ def main():
         for n, job in enumerate(as_completed(jobs), 1):
             try:
                 rec = job.result()
-            except Exception:
+            except Exception as e:
+                print(f"ABORT on session {todo[jobs.index(job)]}: {type(e).__name__}: {e}", flush=True)
                 for j in jobs: j.cancel()  # server down: stop instead of failing every session
                 raise
             f.write(json.dumps(rec, ensure_ascii=False) + "\n"); f.flush()
-            print(f"{n}/{len(todo)} pass={rec['passed_audit']} leaks={rec['leaks']} {rec['seconds']}s {rec['error'] or ''}", flush=True)
+            print(f"{n}/{len(todo)} {rec['session_id']} pass={rec['passed_audit']} leaks={rec['leaks']} "
+                  f"finish={[s['finish_reason'] for s in rec['attempt_log']]} {rec['seconds']}s {rec['error'] or ''}", flush=True)
 
     recs = [json.loads(l) for l in out.open(encoding="utf8")]
     secs = sorted(r["seconds"] for r in recs)
