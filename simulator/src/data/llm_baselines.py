@@ -17,7 +17,10 @@ D = ROOT / "simulator" / "data"
 LABELS = ["no_op", "non_pushback", "correction", "failure_report", "rejection"]
 ASK = ("You are a developer working with a coding agent. The agent just finished its turn. What do you do next? "
        "Answer with JSON {\"behaviour\": X}, X one of: no_op (send nothing), non_pushback (send a message without pushing back), "
-       "correction (correct the agent), failure_report (report something failed), rejection (reject the work).")
+       "correction (correct the agent), failure_report (report something failed), rejection (reject the work). "
+       "Output only the behaviour key: no reasoning, no other keys.")
+# far above the ~15-token answer: the model sometimes adds a "reasoning" field anyway, and cut JSON cannot be parsed
+MAX_TOKENS = 512
 
 
 def parse_label(text):
@@ -35,6 +38,7 @@ def js(a, b):
 
 if __name__ == "__main__":
     assert parse_label('{"behaviour": "no_op"}') == ("no_op", None)
+    assert parse_label('{"behaviour": "correction", "reasoning": "extra keys are fine"}') == ("correction", None)
     assert all(parse_label(t)[0] == "parse_failed" for t in (None, '{"behaviour": "no', '{"x": 1}', '{"behaviour": "maybe"}', '[1]'))
     ap = argparse.ArgumentParser(); ap.add_argument("--n", type=int, default=100); a = ap.parse_args()
     load_dotenv(ROOT / ".env")
@@ -54,7 +58,7 @@ if __name__ == "__main__":
     failures = Counter()
 
     def ask(system, user, meta):
-        r = client.chat.completions.create(model=model, temperature=0.7, seed=0, max_tokens=30,
+        r = client.chat.completions.create(model=model, temperature=0.7, seed=0, max_tokens=MAX_TOKENS,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             response_format={"type": "json_object"}, extra_body={"reasoning_effort": effort} if effort else None)
         choice = r.choices[0]
