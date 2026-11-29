@@ -69,7 +69,7 @@ def transcript(g, cap):
     g = g.sort_values("idx")
     parts = [f"USER (first): {opening(g)[:2000]}"]
     for r in g.itertuples():
-        if r.agent_last_response: parts.append(f"AGENT: {r.agent_last_response[:200]}")
+        if r.agent_response: parts.append(f"AGENT: {r.agent_response[:200]}")
         if isinstance(r.real_message, str): parts.append(f"USER: {r.real_message[:500]}")
     text = anon("\n".join(parts))
     # shortcut: long sessions keep head and tail only; summarise in chunks if middle turns matter
@@ -92,7 +92,7 @@ def main():
     effort = os.environ.get("GOAL_CARD_REASONING_EFFORT")
 
     cp = pd.read_parquet(D / "processed/checkpoints.parquet", filters=[("split", "==", a.split)],
-                         columns=["session_id", "idx", "first_prompt", "agent_last_response", "real_message"])
+                         columns=["session_id", "idx", "first_prompt", "agent_response", "real_message"])
     # sessions without any user prompt have no user intent to reconstruct
     sids = cp[cp.first_prompt != ""].session_id.drop_duplicates().sample(frac=1, random_state=0).tolist()
     out = D / f"processed/goal_cards_{a.split}.jsonl"

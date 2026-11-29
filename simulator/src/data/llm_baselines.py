@@ -79,7 +79,7 @@ if __name__ == "__main__":
             else:
                 system = ASK
                 user = anon(f"Task: {r.first_prompt[:800]}\nYour earlier messages: {r.prefix_user[-1000:]}\n"
-                            f"Agent turn type: {r.agent_turn_type}\nAgent's last reply: {r.agent_last_response[:1200]}")
+                            f"Agent turn type: {r.agent_turn_type}\nAgent's replies this turn (end): {r.agent_response[-1200:]}")
             preds[name].append(ask(system, user, {"method": name, "checkpoint_id": r.checkpoint_id, "truth": r.behaviour}))
             if i % 10 == 0: print(name, i, flush=True)
 

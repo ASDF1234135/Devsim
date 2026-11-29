@@ -81,7 +81,7 @@ def session_checkpoints(g):
         rows.append({
             "session_id": g.session_id.iloc[0], "idx": len(rows),
             "prefix_user": json.dumps([h[:PREFIX_CHARS] for h in hist[-PREFIX_USER_N:]], ensure_ascii=False),
-            "agent_last_response": last_resp[:PREFIX_CHARS],
+            "agent_response": "\n\n".join(asst.content.dropna()),  # every reply in the turn, uncut
             "agent_thinking_snippet": (think.content.iloc[-1] or "")[:300] if len(think) else "",
             "tools_used": json.dumps(tools.tool_name.value_counts().to_dict()),
             "files_touched": json.dumps(sorted(set(tools.file_path.dropna()))[:20]),
@@ -113,6 +113,8 @@ if __name__ == "__main__":
     assert len(one) == 1 and one[0]["first_prompt"] == "p1" and one[0]["real_action"] == "no_op"
     two = _check([("user_prompt", "p1"), ("assistant_response", "a1"), ("user_prompt", "p2")])
     assert two[0]["first_prompt"] == "p1" and two[0]["real_message"] == "p2" and "p2" not in two[0]["prefix_user"]
+    multi = _check([("user_prompt", "p1"), ("assistant_response", "a1?"), ("tool_use", None), ("assistant_response", "x" * 9000)])
+    assert multi[0]["agent_response"] == "a1?\n\n" + "x" * 9000 and not multi[0]["ends_with_question"]
     pre = _check([("assistant_response", "a0"), ("user_prompt", "p1")])
     assert pre[0]["first_prompt"] == "" and pre[1]["first_prompt"] == "p1"
     c = pd.read_parquet(D / "processed/conv_slim.parquet")

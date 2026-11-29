@@ -10,7 +10,7 @@ cp = pd.read_parquet(D / "processed/checkpoints.parquet")
 b = cp[cp.split == "train"].copy()
 persona = pd.read_parquet(D / "raw/SWE-chat/sessions.parquet", columns=["session_id", "user_persona"])
 b = b.merge(persona, on="session_id", how="left")
-for c in ("real_message", "agent_last_response", "agent_thinking_snippet", "prefix_user", "first_prompt", "files_touched"):
+for c in ("real_message", "agent_response", "agent_thinking_snippet", "prefix_user", "first_prompt", "files_touched"):
     b[c] = b[c].map(anon, na_action="ignore")
 
 # length stats (L2 option 1) use all train messages, before dedup removes frequent short replies
