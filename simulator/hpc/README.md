@@ -49,8 +49,55 @@ CARD_LIMIT=0 sbatch simulator/hpc/stage1_models.sh      # all dev + train; rerun
 ```
 
 Delete `simulator/data/processed/goal_cards_*.jsonl` after changing model or prompt: resume skips existing sessions.
+Cards made with an older prompt version stop the script, so move or delete them first. Keep
+`GOAL_CARD_MAX_TOKENS=1500` in `.env`: the source-tagged format is longer.
 
-## 3. Results
+### Using a hosted LLM API instead of vLLM
+
+No GPU job is needed; run the scripts directly. In `.env` set `GOAL_CARD_BASE_URL` (an OpenAI-compatible
+endpoint), `GOAL_CARD_MODEL`, `GOAL_CARD_API_KEY` and `ALLOW_REMOTE_DATA=1`, leaving
+`GOAL_CARD_REASONING_EFFORT` empty unless the API supports it.
+
+```bash
+python simulator/src/data/goal_cards.py --split dev --limit 50 --workers 8
+python simulator/src/data/llm_baselines.py --n 500
+```
+
+**Before setting `ALLOW_REMOTE_DATA=1`:** this sends gated SWE-chat conversations (masked by regex only) to the
+provider. Check the dataset's access terms and the provider's retention policy. Full-conversation cards over all
+dev and train sessions are also a large paid-token bill; estimate it from the pilot's `prompt_tokens`.
+
+Parameters an API rejects (`temperature`, `seed`, `response_format`, `reasoning_effort`, or `max_tokens` in
+favour of `max_completion_tokens`) are adjusted automatically and recorded in each card's `endpoint_adjustments`.
+
+## 3. d3 zero-shot baseline (GPU)
+
+One-time setup on the login node, then pre-download the pinned model if compute nodes are offline:
+
+```bash
+module load miniforge3
+conda create -y -n devsim-d3 python=3.12
+conda activate devsim-d3
+pip install -r simulator/requirements-d3.txt
+HF_HOME=/path/to/your/scratch/huggingface hf download vllm-sr/d3-mini --revision df99bf4ca4418bc6908ee68e9b7479af1f3b8800
+```
+
+```bash
+D3_MODEL=vllm-sr/d3-lite BASELINE_N=50 sbatch simulator/hpc/stage1_d3.sh    # smoke test first
+sbatch simulator/hpc/stage1_d3.sh                                          # d3-mini, 500 checkpoints
+```
+
+- It uses the same dev checkpoints and the same state text as the prompt-based LLM baseline for equal `--n`.
+- Report: `simulator/data/splits/d3_baseline.json` (log loss, Brier, accuracy, macro-F1, ECE, distribution gap,
+  next to the empirical-frequency baseline on the same rows). Each run overwrites it, so copy it before running
+  another size. Calls: `simulator/data/logs/d3_calls.jsonl`.
+- Loading in-process runs Python code from the model repository (`trust_remote_code`). Revisions are pinned in
+  `d3_baseline.py`; review the code before moving a pin.
+- The d3 pages report no test on NVIDIA GPUs for the vLLM path, and their published measurements are on AMD. This
+  job is the first check on your hardware. To use a `/v1/systemone` server instead, set `D3_ENDPOINT` to its full
+  URL (and `D3_API_KEY` if it needs one).
+
+## 4. Results
 
 `simulator/data/splits/` has the reports. To send results through Hugging Face (private dataset repo, needs a
 write token):
@@ -59,5 +106,4 @@ write token):
 python simulator/src/data/push_results.py <user-or-org>/<repo>
 ```
 
-Not covered here: the SWE-Together reproduction run (needs a container runtime and agent API access) and
-d3 zero-shot.
+Not covered here: the SWE-Together reproduction run (needs a container runtime and agent API access).
