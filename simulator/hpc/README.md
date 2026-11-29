@@ -99,6 +99,15 @@ sbatch simulator/hpc/stage1_d3.sh                                          # d3-
 
 ## 4. Results
 
+All baselines and the real-vs-real floor use the same scoring (`src/data/metrics.py`): distribution gaps in nats,
+within turn type, smoothed. Compare a model with `floor_at_same_n`, not the full-data floor: small samples
+inflate the gap. To rescore saved runs into one table without calling a model (writes only
+`splits/baseline_comparison.json`):
+
+```bash
+python simulator/src/data/compare_baselines.py
+```
+
 `simulator/data/splits/` has the reports. To send results through Hugging Face (private dataset repo, needs a
 write token):
 

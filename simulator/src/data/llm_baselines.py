@@ -1,6 +1,6 @@
 """§2.9 LLM baselines on a dev sample: persona-only and prompt-based chat model (local server or LLM API).
-Uses the same local endpoint as the goal cards (.env). They emit one label, not probabilities,
-so report accuracy and the label-distribution gap (JS, nats), next to empirical-frequency sampling.
+Uses the same endpoint as the goal cards (.env). They emit one label, not probabilities, so they have no log
+loss or Brier score; every other measure matches the other baselines (metrics.py).
   python simulator/src/data/llm_baselines.py --n 100
 Every call (raw reply, finish_reason, parse error) goes to data/logs/llm_baselines_calls.jsonl.
 """
@@ -11,10 +11,10 @@ import numpy as np, pandas as pd
 from dotenv import load_dotenv
 from anonymize import anon
 from llm import chat, extract_json, make_client
+from metrics import LABELS, evaluate, labelled, table
 
 ROOT = Path(__file__).resolve().parents[3]
 D = ROOT / "simulator" / "data"
-LABELS = ["no_op", "non_pushback", "correction", "failure_report", "rejection"]
 ASK = ("You are a developer working with a coding agent. The agent just finished its turn. What do you do next? "
        "Answer with JSON {\"behaviour\": X}, X one of: no_op (send nothing), non_pushback (send a message without pushing back), "
        "correction (correct the agent), failure_report (report something failed), rejection (reject the work). "
@@ -38,14 +38,14 @@ def state_of(r):
 
 def sample(cp, n):
     """The dev checkpoints every model baseline is scored on, and the labelled train rows."""
-    dv = cp[(cp.split == "dev") & (cp.behaviour != "unlabeled")].sample(n, random_state=0)
-    return dv, cp[(cp.split == "train") & (cp.behaviour != "unlabeled")]
+    return labelled(cp[cp.split == "dev"]).sample(n, random_state=0), labelled(cp[cp.split == "train"])
 
 
-def js(a, b):
-    p, q = (np.array([(x == l).sum() for l in LABELS], float) + 0.2 for x in (a, b))
-    p, q = p / p.sum(), q / q.sum(); m = (p + q) / 2
-    return float(0.5 * np.sum(p * np.log(p / m)) + 0.5 * np.sum(q * np.log(q / m)))
+def sampled_baseline(dv, tr):
+    """One random draw per checkpoint from train frequencies of its turn type (§2.9 empirical sampling)."""
+    freq = pd.crosstab(tr.agent_turn_type, tr.behaviour, normalize="index").reindex(columns=LABELS, fill_value=0)
+    rng = np.random.default_rng(0)
+    return [str(rng.choice(LABELS, p=freq.loc[t] / freq.loc[t].sum())) for t in dv.agent_turn_type]
 
 
 if __name__ == "__main__":
@@ -60,9 +60,7 @@ if __name__ == "__main__":
     cp = pd.read_parquet(D / "processed/checkpoints.parquet")
     persona = pd.read_parquet(D / "raw/SWE-chat/sessions.parquet", columns=["session_id", "user_persona"]).set_index("session_id").user_persona.fillna("Other").replace("", "Other")
     dv, tr = sample(cp, a.n)
-    freq = pd.crosstab(tr.agent_turn_type, tr.behaviour, normalize="index").reindex(columns=LABELS, fill_value=0)
-    rng = np.random.default_rng(0)
-    preds = {"empirical_sample": [rng.choice(LABELS, p=freq.loc[t] / freq.loc[t].sum()) for t in dv.agent_turn_type]}
+    preds = {"empirical_sample": sampled_baseline(dv, tr)}
 
     (D / "logs").mkdir(exist_ok=True)
     log = (D / "logs/llm_baselines_calls.jsonl").open("w", encoding="utf8")  # one run per file
@@ -99,10 +97,6 @@ if __name__ == "__main__":
     log.close()
     for (method, finish, kind), n in failures.most_common():
         print(f"failures: method={method} finish_reason={finish} kind={kind} count={n}")
-    y = dv.behaviour.to_numpy()
-    out = {"n": len(dv), "model": model, "majority_class_acc": float((y == tr.behaviour.mode()[0]).mean())}
-    for k, v in preds.items():
-        v = np.array(v)
-        out[k] = {"accuracy": float((v == y).mean()), "js_to_real": js(y, v), "parse_failed": int((v == "parse_failed").sum())}
+    out = {"model": model, **evaluate(cp, dv, {k: np.array(v) for k, v in preds.items()})}
     (D / "splits/llm_baselines.json").write_text(json.dumps(out, indent=1))
-    print(json.dumps(out, indent=1))
+    print(table(out))

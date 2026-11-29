@@ -10,9 +10,9 @@ import argparse, json, os, time, urllib.request
 from pathlib import Path
 import numpy as np, pandas as pd
 from dotenv import load_dotenv
-from sklearn.metrics import f1_score
 from llm import require_consent
-from llm_baselines import LABELS, sample, state_of
+from llm_baselines import sample, state_of
+from metrics import LABELS, evaluate, table
 
 ROOT = Path(__file__).resolve().parents[3]
 D = ROOT / "simulator" / "data"
@@ -68,35 +68,7 @@ def read_answer(response):
     return p / p.sum(), None
 
 
-def score(P, y):
-    """P: n x len(LABELS) probabilities; y: true label indices."""
-    n, pred, conf = len(y), P.argmax(1), P.max(1)
-    hit = pred == y
-    bins = np.minimum((conf * 10).astype(int), 9)
-    ece = sum(abs(hit[bins == b].mean() - conf[bins == b].mean()) * (bins == b).mean() for b in np.unique(bins))
-    true_share = np.bincount(y, minlength=len(LABELS)) / n
-
-    def js(q):  # pooled over turn types, nats
-        m = (true_share + q) / 2
-        kl = lambda a: float(np.sum(np.where(a > 0, a * np.log(np.where(a > 0, a, 1) / np.where(m > 0, m, 1)), 0)))
-        return 0.5 * kl(true_share) + 0.5 * kl(q)
-
-    return {"logloss": float(-np.mean(np.log(np.clip(P[np.arange(n), y], 1e-6, 1)))),
-            "brier": float(np.mean(np.sum((P - np.eye(len(LABELS))[y]) ** 2, axis=1))),
-            "accuracy": float(hit.mean()),
-            "macro_f1": float(f1_score(y, pred, labels=range(len(LABELS)), average="macro", zero_division=0)),
-            "ece": float(ece),
-            "js_mean_prob_to_real": js(P.mean(0)),
-            "js_top_choice_to_real": js(np.bincount(pred, minlength=len(LABELS)) / n),
-            "mean_probability": dict(zip(LABELS, P.mean(0).round(4).tolist()))}
-
-
 def self_check():
-    y = np.array([0, 1, 2])
-    s = score(np.eye(len(LABELS))[y], y)
-    assert s["logloss"] < 1e-5 and s["brier"] == 0 and s["accuracy"] == 1 and s["ece"] < 1e-9
-    u = score(np.full((3, len(LABELS)), 1 / len(LABELS)), y)
-    assert abs(u["logloss"] - np.log(len(LABELS))) < 1e-9 and abs(u["brier"] - 0.8) < 1e-9
     probs = {label: 0.2 for label in LABELS}
     assert read_answer({"answers": {"behaviour": {"probabilities": probs}}})[1] is None
     assert read_answer({"answers": {"behaviour": {"error": "max_length_exceeded"}}})[0] is None
@@ -110,8 +82,7 @@ def main():
     load_dotenv(ROOT / ".env")
     model = os.environ.get("D3_MODEL") or "vllm-sr/d3-mini"
     cp = pd.read_parquet(D / "processed/checkpoints.parquet")
-    dv, tr = sample(cp, a.n)
-    del cp
+    dv, _ = sample(cp, a.n)
     decide, backend = make_decider(model)
 
     (D / "logs").mkdir(exist_ok=True)
@@ -135,18 +106,12 @@ def main():
     if not P:
         raise SystemExit("d3 answered nothing; see data/logs/d3_calls.jsonl")
 
-    answered = dv[np.array(kept)]
-    y = np.array([LABELS.index(b) for b in answered.behaviour])
-    # same rows, so the two are directly comparable: train label frequencies per agent turn type
-    freq = pd.crosstab(tr.agent_turn_type, tr.behaviour, normalize="index").reindex(columns=LABELS, fill_value=0)
-    base = freq.reindex(answered.agent_turn_type).fillna(tr.behaviour.value_counts(normalize=True)).to_numpy()
-    base = base / base.sum(1, keepdims=True)
-    out = {"model": model, **backend, "n": len(dv), "answered": int(sum(kept)),
+    answered = dv[np.array(kept)]  # the frequency baselines are scored on these same rows
+    out = {"model": model, **backend, "requested": len(dv), "answered": int(sum(kept)),
            "median_input_tokens": float(np.median(tokens)), "seconds": round(time.time() - t0, 1),
-           "majority_class_acc": float((answered.behaviour == tr.behaviour.mode()[0]).mean()),
-           "d3_zero_shot": score(np.array(P), y), "empirical_by_turn_type": score(base, y)}
+           **evaluate(cp, answered, {"d3_zero_shot": np.array(P)})}
     (D / "splits/d3_baseline.json").write_text(json.dumps(out, indent=1))
-    print(json.dumps(out, indent=1))
+    print(table(out))
 
 
 if __name__ == "__main__":
