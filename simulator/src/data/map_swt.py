@@ -13,14 +13,15 @@ norm = lambda s: re.sub(r"\s+", " ", (s or "").lower()).strip()
 t = pd.read_parquet(D / "raw/swe_together/data/test-00000-of-00001.parquet")
 s = pd.read_parquet(D / "raw/SWE-chat/sessions.parquet", columns=["session_id", "repo_id", "user_id"])
 cp = pd.read_parquet(D / "processed/checkpoints.parquet", columns=["session_id", "real_message", "first_prompt"])
-msgs = cp.groupby("session_id").real_message.apply(lambda x: norm(" || ".join(m for m in x if m))).to_dict()
+# pandas 3 returns missing text as NaN, which is truthy: drop it, never test it with `if`
+msgs = cp.groupby("session_id").real_message.apply(lambda x: norm(" || ".join(x.dropna()))).to_dict()
 first = cp[cp.first_prompt != ""].groupby("session_id").first_prompt.first().map(norm).to_dict()
 s["repo_l"] = s.repo_id.str.lower()
 
 rows = []
 for r in t.itertuples():
     ex = [norm(i["verbatim_excerpt"]) for i in json.loads(r.oracle_intents) if i.get("verbatim_excerpt")]
-    cand = s[s.repo_l == (r.repo or "").lower()].session_id
+    cand = s[s.repo_l == (r.repo.lower() if isinstance(r.repo, str) else "")].session_id
     best = (0.0, None)
     for sid in cand:
         text = first.get(sid, "") + " || " + msgs.get(sid, "")

@@ -31,7 +31,7 @@ if __name__ == "__main__":
     client = OpenAI(base_url=os.environ["GOAL_CARD_BASE_URL"], api_key=os.environ.get("GOAL_CARD_API_KEY") or "local", timeout=900)
     effort = os.environ.get("GOAL_CARD_REASONING_EFFORT")
     cp = pd.read_parquet(D / "processed/checkpoints.parquet")
-    persona = pd.read_parquet(D / "raw/SWE-chat/sessions.parquet", columns=["session_id", "user_persona"]).set_index("session_id").user_persona
+    persona = pd.read_parquet(D / "raw/SWE-chat/sessions.parquet", columns=["session_id", "user_persona"]).set_index("session_id").user_persona.fillna("Other").replace("", "Other")
     dv = cp[(cp.split == "dev") & (cp.behaviour != "unlabeled")].sample(a.n, random_state=0)
     tr = cp[(cp.split == "train") & (cp.behaviour != "unlabeled")]
     freq = pd.crosstab(tr.agent_turn_type, tr.behaviour, normalize="index").reindex(columns=LABELS, fill_value=0)
@@ -50,7 +50,7 @@ if __name__ == "__main__":
         preds[name] = []
         for i, r in enumerate(dv.itertuples(), 1):
             if name == "persona_only":  # persona is a hindsight session label from the dataset
-                system, user = f"{ASK} Your persona: {persona.get(r.session_id) or 'Other'}.", "Choose now."
+                system, user = f"{ASK} Your persona: {persona.get(r.session_id, 'Other')}.", "Choose now."
             else:
                 system = ASK
                 user = anon(f"Task: {r.first_prompt[:800]}\nYour earlier messages: {r.prefix_user[-1000:]}\n"
