@@ -14,7 +14,7 @@ for c in ("real_message", "agent_last_response", "agent_thinking_snippet", "pref
     b[c] = b[c].map(anon, na_action="ignore")
 
 # length stats (L2 option 1) use all train messages, before dedup removes frequent short replies
-m = b[b.real_action == "message"].assign(chars=lambda x: x.real_message.str.len())  # content is capped at 8000 chars
+m = b[b.real_action == "message"].assign(chars=lambda x: x.real_message.str.len())
 q = m.groupby(["behaviour", "agent_turn_type"]).chars.quantile([.1, .25, .5, .75, .9]).unstack()
 stats = [{"behaviour": k[0], "agent_turn_type": k[1], "n": int(((m.behaviour == k[0]) & (m.agent_turn_type == k[1])).sum()),
           "chars_q": {str(c): float(v) for c, v in row.items()}} for k, row in q.iterrows()]

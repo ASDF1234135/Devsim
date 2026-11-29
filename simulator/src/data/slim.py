@@ -6,7 +6,8 @@ D = Path(__file__).resolve().parents[2] / "data"
 KEEP = {"user_prompt", "assistant_response", "assistant_thinking", "tool_use", "tool_result", "queue_operation"}
 COLS = ["session_id", "turn_number", "role", "turn_type", "content", "queue_op_subtype", "tool_name",
         "file_path", "command", "tool_input_json", "timestamp", "prompt_intent", "prompt_pushback", "is_conversational"]
-CAP = {"user_prompt": 8000, "assistant_response": 4000, "assistant_thinking": 300, "tool_result": 400, "tool_use": 0, "queue_operation": 600}
+# only these are cut; all other text is kept as is. tool_use content is the raw tool input (command/file_path/size kept instead)
+CAP = {"tool_result": 400, "tool_use": 0}
 
 src = pq.ParquetFile(D / "raw/SWE-chat/conversations.parquet")
 (D / "processed").mkdir(exist_ok=True)
@@ -16,7 +17,7 @@ for i in range(src.num_row_groups):
     df = df[df.turn_type.isin(KEEP)].copy()
     df["input_chars"] = df.tool_input_json.str.len().fillna(0).astype("int32")
     df["content_chars"] = df.content.str.len().fillna(0).astype("int32")
-    df["content"] = [c[:CAP[t]] if isinstance(c, str) else None for c, t in zip(df.content, df.turn_type)]
+    df["content"] = [c[:CAP.get(t)] if isinstance(c, str) else None for c, t in zip(df.content, df.turn_type)]
     df = df.drop(columns=["tool_input_json"])
     t = pa.Table.from_pandas(df, preserve_index=False)
     if w is None:  # first group can have all-null columns, so pin the schema from the source
