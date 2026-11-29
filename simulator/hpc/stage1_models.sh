@@ -5,6 +5,8 @@
 #   CARD_LIMIT=0 sbatch simulator/hpc/stage1_models.sh    # all train + dev sessions (resumable)
 #SBATCH --job-name=sim-stage1-models
 #SBATCH --gres=gpu:1
+#SBATCH --partition=fit
+#SBATCH --qos=fitq
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=48G
 #SBATCH --time=24:00:00
@@ -12,10 +14,12 @@
 # Add your cluster's --partition / --account lines here.
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-$PWD}"
-[ -f .venv/bin/activate ] && source .venv/bin/activate
+module load miniforge3
+conda activate devsim
 set -a; source .env; set +a      # GOAL_CARD_* settings
 
 PORT="${VLLM_PORT:-$((8000 + ${SLURM_JOB_ID:-0} % 1000))}"
+export HF_HOME=/home/$USER/mg61_scratch/chunheng/huggingface
 export GOAL_CARD_BASE_URL="http://127.0.0.1:$PORT/v1"     # overrides .env
 export GOAL_CARD_API_KEY="local-${SLURM_JOB_ID:-$$}-$RANDOM$RANDOM"  # the node may be shared
 : "${GOAL_CARD_MODEL:?set GOAL_CARD_MODEL in .env to a Hugging Face model id}"
