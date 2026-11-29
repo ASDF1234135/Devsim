@@ -1,4 +1,4 @@
-"""§2.9 LLM baselines on a dev sample: persona-only and prompt-based local chat model.
+"""§2.9 LLM baselines on a dev sample: persona-only and prompt-based chat model (local server or LLM API).
 Uses the same local endpoint as the goal cards (.env). They emit one label, not probabilities,
 so report accuracy and the label-distribution gap (JS, nats), next to empirical-frequency sampling.
   python simulator/src/data/llm_baselines.py --n 100
@@ -9,8 +9,8 @@ from collections import Counter
 from pathlib import Path
 import numpy as np, pandas as pd
 from dotenv import load_dotenv
-from openai import OpenAI
 from anonymize import anon
+from llm import chat, extract_json, make_client
 
 ROOT = Path(__file__).resolve().parents[3]
 D = ROOT / "simulator" / "data"
@@ -25,9 +25,21 @@ MAX_TOKENS = 512
 
 def parse_label(text):
     """(label, None) or ("parse_failed", why)."""
-    try: x = json.loads(text)["behaviour"]
+    try: x = extract_json(text)["behaviour"]
     except (ValueError, KeyError, TypeError) as e: return "parse_failed", f"{type(e).__name__}: {e}"
     return (x, None) if x in LABELS else ("parse_failed", f"unknown label: {x!r}")
+
+
+def state_of(r):
+    """What a predictor may see at a checkpoint. Shared with the d3 baseline so they are comparable."""
+    return anon(f"Task: {r.first_prompt[:800]}\nYour earlier messages: {r.prefix_user[-1000:]}\n"
+                f"Agent turn type: {r.agent_turn_type}\nAgent's replies this turn (end): {r.agent_response[-1200:]}")
+
+
+def sample(cp, n):
+    """The dev checkpoints every model baseline is scored on, and the labelled train rows."""
+    dv = cp[(cp.split == "dev") & (cp.behaviour != "unlabeled")].sample(n, random_state=0)
+    return dv, cp[(cp.split == "train") & (cp.behaviour != "unlabeled")]
 
 
 def js(a, b):
@@ -38,17 +50,16 @@ def js(a, b):
 
 if __name__ == "__main__":
     assert parse_label('{"behaviour": "no_op"}') == ("no_op", None)
+    assert parse_label('```json {"behaviour": "rejection"} ```') == ("rejection", None)
     assert parse_label('{"behaviour": "correction", "reasoning": "extra keys are fine"}') == ("correction", None)
     assert all(parse_label(t)[0] == "parse_failed" for t in (None, '{"behaviour": "no', '{"x": 1}', '{"behaviour": "maybe"}', '[1]'))
     ap = argparse.ArgumentParser(); ap.add_argument("--n", type=int, default=100); a = ap.parse_args()
     load_dotenv(ROOT / ".env")
     model = os.environ["GOAL_CARD_MODEL"]
-    client = OpenAI(base_url=os.environ["GOAL_CARD_BASE_URL"], api_key=os.environ.get("GOAL_CARD_API_KEY") or "local", timeout=900)
-    effort = os.environ.get("GOAL_CARD_REASONING_EFFORT")
+    client = make_client()
     cp = pd.read_parquet(D / "processed/checkpoints.parquet")
     persona = pd.read_parquet(D / "raw/SWE-chat/sessions.parquet", columns=["session_id", "user_persona"]).set_index("session_id").user_persona.fillna("Other").replace("", "Other")
-    dv = cp[(cp.split == "dev") & (cp.behaviour != "unlabeled")].sample(a.n, random_state=0)
-    tr = cp[(cp.split == "train") & (cp.behaviour != "unlabeled")]
+    dv, tr = sample(cp, a.n)
     freq = pd.crosstab(tr.agent_turn_type, tr.behaviour, normalize="index").reindex(columns=LABELS, fill_value=0)
     rng = np.random.default_rng(0)
     preds = {"empirical_sample": [rng.choice(LABELS, p=freq.loc[t] / freq.loc[t].sum()) for t in dv.agent_turn_type]}
@@ -58,9 +69,9 @@ if __name__ == "__main__":
     failures = Counter()
 
     def ask(system, user, meta):
-        r = client.chat.completions.create(model=model, temperature=0.7, seed=0, max_tokens=MAX_TOKENS,
+        r = chat(client, model=model, temperature=0.7, seed=0, max_tokens=MAX_TOKENS,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-            response_format={"type": "json_object"}, extra_body={"reasoning_effort": effort} if effort else None)
+            response_format={"type": "json_object"})
         choice = r.choices[0]
         extra = choice.message.model_extra or {}  # servers that split off "thinking" return it here
         x, why = parse_label(choice.message.content)
@@ -81,9 +92,7 @@ if __name__ == "__main__":
             if name == "persona_only":  # persona is a hindsight session label from the dataset
                 system, user = f"{ASK} Your persona: {persona.get(r.session_id, 'Other')}.", "Choose now."
             else:
-                system = ASK
-                user = anon(f"Task: {r.first_prompt[:800]}\nYour earlier messages: {r.prefix_user[-1000:]}\n"
-                            f"Agent turn type: {r.agent_turn_type}\nAgent's replies this turn (end): {r.agent_response[-1200:]}")
+                system, user = ASK, state_of(r)
             preds[name].append(ask(system, user, {"method": name, "checkpoint_id": r.checkpoint_id, "truth": r.behaviour}))
             if i % 10 == 0: print(name, i, flush=True)
 
