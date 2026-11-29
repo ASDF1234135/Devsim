@@ -14,7 +14,7 @@ t = pd.read_parquet(D / "raw/swe_together/data/test-00000-of-00001.parquet")
 s = pd.read_parquet(D / "raw/SWE-chat/sessions.parquet", columns=["session_id", "repo_id", "user_id"])
 cp = pd.read_parquet(D / "processed/checkpoints.parquet", columns=["session_id", "real_message", "first_prompt"])
 msgs = cp.groupby("session_id").real_message.apply(lambda x: norm(" || ".join(m for m in x if m))).to_dict()
-first = cp.groupby("session_id").first_prompt.first().map(norm).to_dict()
+first = cp[cp.first_prompt != ""].groupby("session_id").first_prompt.first().map(norm).to_dict()
 s["repo_l"] = s.repo_id.str.lower()
 
 rows = []
@@ -23,7 +23,7 @@ for r in t.itertuples():
     cand = s[s.repo_l == (r.repo or "").lower()].session_id
     best = (0.0, None)
     for sid in cand:
-        text = msgs.get(sid, "")
+        text = first.get(sid, "") + " || " + msgs.get(sid, "")
         score = sum(e in text for e in ex) / len(ex) if ex else 0.0
         if score > best[0]: best = (score, sid)
     rows.append({"task_id": r.task_id, "repo": r.repo, "n_excerpts": len(ex), "n_candidates": len(cand),

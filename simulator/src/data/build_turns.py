@@ -53,7 +53,9 @@ def session_checkpoints(g):
         lo = pos[bounds[k]] + 1 if bounds[k] is not None else 0
         hi = pos[bounds[k + 1]] if bounds[k + 1] is not None else len(g)
         seg = g.iloc[lo:hi]
-        if bounds[k] is None and seg.empty: continue
+        if bounds[k] is None and seg.empty:  # session opens with a prompt: no checkpoint, but keep the prompt
+            if bounds[k + 1] is not None: hist.append(g.loc[bounds[k + 1], "content"] or "")
+            continue
         asst = seg[seg.turn_type == "assistant_response"]
         last_resp = (asst.content.iloc[-1] or "") if len(asst) else ""
         tools = seg[seg.turn_type == "tool_use"]
@@ -94,7 +96,7 @@ def session_checkpoints(g):
             "agent_turn_s": (t_end - t_start).total_seconds() if pd.notna(t_end) and pd.notna(t_start) else None,
             "user_latency_s": (nxt.timestamp - t_end).total_seconds() if nxt is not None and pd.notna(nxt.timestamp) and pd.notna(t_end) else None,
             "queued_msgs": int((q.queue_op_subtype == "user_prompt_enqueued").sum()),
-            "first_prompt": hist[0][:2000] if hist else (nxt.content[:2000] if nxt is not None else ""),
+            "first_prompt": hist[0][:2000] if hist else "",  # never the reply being predicted
         })
         if nxt is not None: hist.append(nxt.content or "")
     return rows
@@ -103,6 +105,16 @@ def session_checkpoints(g):
 if __name__ == "__main__":
     assert is_injected("[Request interrupted by user]") and is_injected("[Image: image/png]") and is_injected("<command-name>/exit</command-name>")
     assert not is_injected("yes") and not is_injected("[Image: image/png] why is this broken?")
+    def _check(kinds):  # rows are (turn_type, content)
+        return session_checkpoints(pd.DataFrame([{"session_id": "s", "turn_number": i, "turn_type": k, "content": t,
+            "tool_name": None, "file_path": None, "command": None, "input_chars": 0, "queue_op_subtype": None,
+            "prompt_pushback": None, "prompt_intent": None, "timestamp": pd.NaT} for i, (k, t) in enumerate(kinds)]))
+    one = _check([("user_prompt", "p1"), ("assistant_response", "a1")])
+    assert len(one) == 1 and one[0]["first_prompt"] == "p1" and one[0]["real_action"] == "no_op"
+    two = _check([("user_prompt", "p1"), ("assistant_response", "a1"), ("user_prompt", "p2")])
+    assert two[0]["first_prompt"] == "p1" and two[0]["real_message"] == "p2" and "p2" not in two[0]["prefix_user"]
+    pre = _check([("assistant_response", "a0"), ("user_prompt", "p1")])
+    assert pre[0]["first_prompt"] == "" and pre[1]["first_prompt"] == "p1"
     c = pd.read_parquet(D / "processed/conv_slim.parquet")
     out = []
     for sid, g in c.groupby("session_id", sort=False):

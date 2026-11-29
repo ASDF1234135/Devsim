@@ -61,9 +61,13 @@ def parse_card(text):
     return {k: card[k] for k in FIELDS}
 
 
+def opening(g):  # a checkpoint before the first prompt has an empty first_prompt
+    return next(p for p in g.sort_values("idx").first_prompt if p)
+
+
 def transcript(g, cap):
     g = g.sort_values("idx")
-    parts = [f"USER (first): {g.first_prompt.iloc[0][:2000]}"]
+    parts = [f"USER (first): {opening(g)[:2000]}"]
     for r in g.itertuples():
         if r.agent_last_response: parts.append(f"AGENT: {r.agent_last_response[:200]}")
         if isinstance(r.real_message, str): parts.append(f"USER: {r.real_message[:500]}")
@@ -89,7 +93,8 @@ def main():
 
     cp = pd.read_parquet(D / "processed/checkpoints.parquet", filters=[("split", "==", a.split)],
                          columns=["session_id", "idx", "first_prompt", "agent_last_response", "real_message"])
-    sids = cp.session_id.drop_duplicates().sample(frac=1, random_state=0).tolist()
+    # sessions without any user prompt have no user intent to reconstruct
+    sids = cp[cp.first_prompt != ""].session_id.drop_duplicates().sample(frac=1, random_state=0).tolist()
     out = D / f"processed/goal_cards_{a.split}.jsonl"
     done = {json.loads(l)["session_id"] for l in out.open(encoding="utf8")} if out.exists() else set()
     todo = [s for s in sids if s not in done]
@@ -98,7 +103,7 @@ def main():
 
     def make(sid):
         g = groups[sid]
-        first = g.sort_values("idx").first_prompt.iloc[0]
+        first = opening(g)
         later = [m for m in g.sort_values("idx").real_message.dropna() if norm(m)[:200] != norm(first)[:200]]
         later = [anon(m) for m in later]
         msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": transcript(g, cap)}]

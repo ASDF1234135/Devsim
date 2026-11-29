@@ -1,6 +1,6 @@
 pandas>=2.2
 pyarrow>=17
-numpy
+numpy>=1.26
 huggingface_hub>=0.26
 scikit-learn>=1.4
 openai>=1.40
