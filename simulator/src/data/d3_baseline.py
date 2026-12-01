@@ -25,10 +25,11 @@ QUESTION = {"behaviour": {
     "type": "choice",
     "instructions": "The agent just finished its turn. What is the user most likely to do now?",
     "criteria": {"no_op": "Send nothing",
-                 "non_pushback": "Send a message without pushing back",
-                 "correction": "Correct the agent",
-                 "failure_report": "Report that something failed",
-                 "rejection": "Reject the work"}}}
+                 "short_reply": "Send a short reply or anything else",
+                 "external_setting": "Ask for git, tests or connecting services",
+                 "new_requirement": "Ask for new code or a refactor",
+                 "ask_question": "Ask a question to understand something",
+                 "debug": "Ask to debug a problem"}}}
 
 
 def make_decider(model):
@@ -69,7 +70,7 @@ def read_answer(response):
 
 
 def self_check():
-    probs = {label: 0.2 for label in LABELS}
+    probs = {label: 1 / len(LABELS) for label in LABELS}
     assert read_answer({"answers": {"behaviour": {"probabilities": probs}}})[1] is None
     assert read_answer({"answers": {"behaviour": {"error": "max_length_exceeded"}}})[0] is None
     assert read_answer({"answers": {"behaviour": {"probabilities": {"no_op": 1.0}}}})[0] is None

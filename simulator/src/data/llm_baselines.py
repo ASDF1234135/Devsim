@@ -16,8 +16,9 @@ from metrics import LABELS, evaluate, labelled, table
 ROOT = Path(__file__).resolve().parents[3]
 D = ROOT / "simulator" / "data"
 ASK = ("You are a developer working with a coding agent. The agent just finished its turn. What do you do next? "
-       "Answer with JSON {\"behaviour\": X}, X one of: no_op (send nothing), non_pushback (send a message without pushing back), "
-       "correction (correct the agent), failure_report (report something failed), rejection (reject the work). "
+       "Answer with JSON {\"behaviour\": X}, X one of: no_op (send nothing), short_reply (a short reply or anything else), "
+       "external_setting (git, tests or connecting services), new_requirement (ask for new code or a refactor), "
+       "ask_question (ask to understand something), debug (ask to debug a problem). "
        "Output only the behaviour key: no reasoning, no other keys.")
 # far above the ~15-token answer: the model sometimes adds a "reasoning" field anyway, and cut JSON cannot be parsed
 MAX_TOKENS = 512
@@ -50,8 +51,8 @@ def sampled_baseline(dv, tr):
 
 if __name__ == "__main__":
     assert parse_label('{"behaviour": "no_op"}') == ("no_op", None)
-    assert parse_label('```json {"behaviour": "rejection"} ```') == ("rejection", None)
-    assert parse_label('{"behaviour": "correction", "reasoning": "extra keys are fine"}') == ("correction", None)
+    assert parse_label('```json {"behaviour": "debug"} ```') == ("debug", None)
+    assert parse_label('{"behaviour": "ask_question", "reasoning": "extra keys are fine"}') == ("ask_question", None)
     assert all(parse_label(t)[0] == "parse_failed" for t in (None, '{"behaviour": "no', '{"x": 1}', '{"behaviour": "maybe"}', '[1]'))
     ap = argparse.ArgumentParser(); ap.add_argument("--n", type=int, default=100); a = ap.parse_args()
     load_dotenv(ROOT / ".env")

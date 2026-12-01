@@ -15,6 +15,10 @@ ERR = re.compile(r"\b(error|traceback|failed|exception|FAIL|not found)\b", re.I)
 DONE = re.compile(r"\b(done|complete[d]?|implemented|finished|all set|ready for review)\b", re.I)
 QUEUE_OPS = ("user_prompt_enqueued", "user_prompt_delivered", "user_prompt_discarded")
 PREFIX_USER_N, PREFIX_CHARS = 6, 1500
+# v1 behaviour label: SWE-chat's own prompt_intent, grouped; no tagger of ours
+INTENT_TO_BEHAVIOUR = {"other": "short_reply", "git": "external_setting", "test": "external_setting",
+                       "connect": "external_setting", "refactor": "new_requirement", "create new code": "new_requirement",
+                       "understand": "ask_question", "debug": "debug"}
 
 # Harness-written rows stored as user_prompt; they are not user behaviour (§2.5 cleaning).
 INJECTED = re.compile(r"^\s*(\[Request interrupted by user|<command-(name|message)>|<local-command|<environment_context>|"
@@ -89,8 +93,7 @@ def session_checkpoints(g):
             **f, "agent_turn_type": turn_type(f),
             "real_action": "no_op" if nxt is None else "message",
             "real_message": None if nxt is None else nxt.content,
-            # v1 behaviour label: the dataset's own prompt_pushback label, no tagger of ours
-            "behaviour": "no_op" if nxt is None else (nxt.prompt_pushback if isinstance(nxt.prompt_pushback, str) else "unlabeled"),
+            "behaviour": "no_op" if nxt is None else INTENT_TO_BEHAVIOUR.get(nxt.prompt_intent, "unlabeled"),
             "prompt_intent": None if nxt is None else nxt.prompt_intent,
             "prompt_pushback": None if nxt is None else nxt.prompt_pushback,
             "agent_turn_s": (t_end - t_start).total_seconds() if pd.notna(t_end) and pd.notna(t_start) else None,
@@ -112,6 +115,7 @@ if __name__ == "__main__":
     one = _check([("user_prompt", "p1"), ("assistant_response", "a1")])
     assert len(one) == 1 and one[0]["first_prompt"] == "p1" and one[0]["real_action"] == "no_op"
     two = _check([("user_prompt", "p1"), ("assistant_response", "a1"), ("user_prompt", "p2")])
+    assert two[0]["behaviour"] == "unlabeled" and one[0]["behaviour"] == "no_op"
     assert two[0]["first_prompt"] == "p1" and two[0]["real_message"] == "p2" and "p2" not in two[0]["prefix_user"]
     multi = _check([("user_prompt", "p1"), ("assistant_response", "a1?"), ("tool_use", None), ("assistant_response", "x" * 9000)])
     assert multi[0]["agent_response"] == "a1?\n\n" + "x" * 9000 and not multi[0]["ends_with_question"]

@@ -394,8 +394,8 @@ v1 **不做 tagger，也不做 K/D/I/C 編碼**（移到 §6 後續擴充）。�
 
 | 項目 | 內容 |
 |---|---|
-| 標籤集 | `no_op`, `non_pushback`, `correction`, `failure_report`, `rejection` |
-| 真人側來源 | `no_op` 由機械規則判定（使用者沒有發訊息）；其餘四類直接用 SWE-chat 自帶的 `prompt_pushback` 標籤 |
+| 標籤集 | `no_op`, `short_reply`, `external_setting`, `new_requirement`, `ask_question`, `debug` |
+| 真人側來源 | `no_op` 由機械規則判定（使用者沒有發訊息）；其餘五類由 SWE-chat 自帶的 `prompt_intent` 標籤歸併（other→short_reply; git/test/connect→external_setting; refactor/create new code→new_requirement; understand→ask_question; debug→debug） |
 | 無標籤訊息 | 資料集沒有標籤者記為 `unlabeled`，單獨列出，不猜測 |
 | simulator 側來源 | 由 L1 直接選出標籤（`action_probs` 即在此標籤集上） |
 | 清理 | harness 寫入的列（中斷標記、斜線指令、只有圖片的列、自動審核 session）不是使用者行為，一律移除 |
