@@ -34,7 +34,7 @@ flowchart LR
 
 ### 1.2 Build the Turn Dataset
 
-A checkpoint is placed at the end of every agent turn; the real action is "the next user message" or "silence (no_op)".
+A checkpoint is placed at the end of every agent turn; the real action is "the next user message" or "silence (no_op)". A turn is one agent response plus the user action after it; the opening user message is only in the prefix and `first_prompt`. The last turn is kept with `is_last = true` (`completed`) but not scored. Exact interruption markers are folded into the next user action as `interrupted` (true after agent output, false after the user's own prompt).
 
 | Item | Content |
 |---|---|
@@ -47,7 +47,7 @@ A checkpoint is placed at the end of every agent turn; the real action is "the n
 
 No tagger and no K/D/I/C coding in v1 (see Extensions). Stage 2 and 3 compare behaviour distributions only.
 
-- **Labels**: `completed`, `short_reply`, `external_setting`, `new_requirement`, `ask_question`, `debug`. `completed` (session ends, no message) is mechanical; the other five group SWE-chat's own `prompt_intent` labels (other→short_reply; git/test/connect→external_setting; refactor/create new code→new_requirement; understand→ask_question; debug→debug). Missing labels are `unlabeled`, never guessed.
+- **Labels**: `completed`, `short_reply`, `external_setting`, `new_requirement`, `ask_question`, `debug`. `completed` (session ends, no message) is mechanical; the other five group SWE-chat's own `prompt_intent` labels (other→short_reply; git/test/connect→external_setting; refactor/create new code→new_requirement; understand→ask_question; debug→debug). Missing labels are `unlabeled`, never guessed. The labels say what the message asks for, not whether the user pushed back.
 - **Simulator side**: L1 chooses the label directly.
 - **Cleaning**: harness-written rows (interrupts, slash commands, image-only rows, automated review sessions) are removed.
 - **Limits**: dataset labels are LLM-made and unverified; the simulator's label is self-declared; no annotator agreement.
@@ -137,7 +137,7 @@ Compare checkpoint by checkpoint on real SWE-chat sessions (teacher-forced): the
 | Target | Metrics | Compared against |
 |---|---|---|
 | **L1: behavior** | log loss, Brier, macro-F1, calibration error (ECE) | Baselines |
-| **L1: behaviour distribution** | Within each turn type, KL, JS, and TV of the behaviour distributions; per-session rate distributions; conditional behaviour (for example correction rate after a completion claim) | Real users and the real-vs-real floor; aggregated with fixed weights (the turn-type proportions in the test set), with developer-level bootstrap intervals |
+| **L1: behaviour distribution** | Within each turn type, KL, JS, and TV of the behaviour distributions; per-session rate distributions; conditional behaviour (for example `completed` rate after a completion claim) | Real users and the real-vs-real floor; aggregated with fixed weights (the turn-type proportions in the test set), with developer-level bootstrap intervals |
 | **L2: discriminator** | Accuracy and AUC of the evaluation discriminator (evaluated alone with the real action as input) | The real-vs-real (different developers) floor |
 | L2: other | leakage rate, style distribution, diversity | The real distribution |
 

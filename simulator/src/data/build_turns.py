@@ -2,8 +2,10 @@
 
 Segmentation: a segment is everything the agent did after user prompt k (or session start) up to the next
 user_prompt. The checkpoint sits at the segment end; real_action = the next user prompt, or no_op when the
-session ends (behaviour "completed"). A session that opens with a prompt gets a session_start checkpoint
-with empty prefix and agent response, whose real_message is that first prompt. shortcut: no mid-segment checkpoints, so silence only appears at session end; upgrade when
+session ends (behaviour "completed", is_last = True; scoring leaves these out). A session's opening prompt
+gets no checkpoint: it is only in prefix_user and first_prompt. Interruption markers are not turns: they set
+interrupted on the checkpoint whose segment they fall in.
+shortcut: no mid-segment checkpoints, so silence only appears at session end; upgrade when
 queue-op/idle-gap based turn ends are needed for the silence rate.
 """
 import json, re
@@ -22,15 +24,26 @@ INTENT_TO_BEHAVIOUR = {"other": "short_reply", "git": "external_setting", "test"
                        "understand": "ask_question", "debug": "debug"}
 
 # Harness-written rows stored as user_prompt; they are not user behaviour (§2.5 cleaning).
-INJECTED = re.compile(r"^\s*(\[Request interrupted by user|<command-(name|message)>|<local-command|<environment_context>|"
-                      r"<subagent_notification>|<task-notification>|<turn_aborted>|<codex_internal_context|# AGENTS\.md instructions|"
+INJECTED = re.compile(r"^\s*(<command-(name|message)>|<local-command|<environment_context>|"
+                      r"<subagent_notification>|<task-notification>|<codex_internal_context|# AGENTS\.md instructions|"
                       r"Another Claude session se|This session is being continued|>>> |<system-reminder>)")
 IMAGE_ONLY = re.compile(r"^(\s*\[Image[^\]]*\])+\s*$")
 REVIEW_BOT = "The following is the Codex agent history"  # automated approval-review sessions: no human user
+# The only interruption markers: whole-row matches, never substrings. Codex's <turn_aborted> is always a whole
+# <turn_aborted>...</turn_aborted> block with a fixed sentence inside.
+INTERRUPTS = {"[Request interrupted by user]", "[Request interrupted by user for tool use]"}
+ABORTED = re.compile(r"^<turn_aborted>(?:(?!</?turn_aborted>).)*</turn_aborted>$", re.S)
+AGENT_ROWS = {"tool_result", "assistant_response", "assistant_thinking", "tool_use"}
+
+
+def is_interrupt(text):
+    t = (text or "").strip()
+    return t in INTERRUPTS or bool(ABORTED.match(t))
 
 
 def is_injected(text):
-    return not text or not text.strip() or bool(INJECTED.match(text) or IMAGE_ONLY.match(text))
+    return (not text or not text.strip() or is_interrupt(text)
+            or bool(INJECTED.match(text) or IMAGE_ONLY.match(text)))
 
 
 def turn_type(f):  # priority order matters; mechanical per §2.6
@@ -44,6 +57,10 @@ def turn_type(f):  # priority order matters; mechanical per §2.6
 
 def session_checkpoints(g):
     g = g.sort_values("turn_number")
+    # a marker right after agent output = the user stopped the agent; after user_prompt/queue_operation = the
+    # user stopped their own just-sent prompt
+    marker = (g.turn_type == "user_prompt") & g.content.map(is_interrupt)
+    cuts = g.turn_number[marker & g.turn_type.shift().isin(AGENT_ROWS)].to_numpy()
     qops = g[g.turn_type == "queue_operation"]
     g = g[g.turn_type != "queue_operation"]
     prompts = g[g.turn_type == "user_prompt"].content.fillna("")
@@ -58,6 +75,9 @@ def session_checkpoints(g):
         lo = pos[bounds[k]] + 1 if bounds[k] is not None else 0
         hi = pos[bounds[k + 1]] if bounds[k + 1] is not None else len(g)
         seg = g.iloc[lo:hi]
+        if bounds[k] is None and seg.empty:  # session opens with a prompt: no checkpoint, but keep the prompt
+            if bounds[k + 1] is not None: hist.append(g.loc[bounds[k + 1], "content"] or "")
+            continue
         asst = seg[seg.turn_type == "assistant_response"]
         last_resp = (asst.content.iloc[-1] or "") if len(asst) else ""
         tools = seg[seg.turn_type == "tool_use"]
@@ -78,8 +98,9 @@ def session_checkpoints(g):
         t_end = seg.timestamp.dropna().max() if seg.timestamp.notna().any() else (
             g.loc[bounds[k], "timestamp"] if bounds[k] is not None else pd.NaT)
         t_start = g.loc[bounds[k], "timestamp"] if bounds[k] is not None else pd.NaT
-        q = qops[(qops.turn_number > (g.loc[bounds[k], "turn_number"] if bounds[k] is not None else -1)) &
-                 (qops.turn_number < (nxt.turn_number if nxt is not None else 1e18))]
+        tn_lo = g.loc[bounds[k], "turn_number"] if bounds[k] is not None else -1
+        tn_hi = nxt.turn_number if nxt is not None else 1e18
+        q = qops[(qops.turn_number > tn_lo) & (qops.turn_number < tn_hi)]
         rows.append({
             "session_id": g.session_id.iloc[0], "idx": len(rows),
             "prefix_user": json.dumps([h[:PREFIX_CHARS] for h in hist[-PREFIX_USER_N:]], ensure_ascii=False),
@@ -88,8 +109,10 @@ def session_checkpoints(g):
             "tools_used": json.dumps(tools.tool_name.value_counts().to_dict()),
             "files_touched": json.dumps(sorted(set(tools.file_path.dropna()))[:20]),
             "first_write_seen": edits_seen > 0,
-            **f, "agent_turn_type": "session_start" if bounds[k] is None and seg.empty else turn_type(f),
+            **f, "agent_turn_type": turn_type(f),
             "real_action": "no_op" if nxt is None else "message",
+            "is_last": nxt is None,
+            "interrupted": bool(((cuts > tn_lo) & (cuts < tn_hi)).any()),
             "real_message": None if nxt is None else nxt.content,
             "behaviour": "completed" if nxt is None else INTENT_TO_BEHAVIOUR.get(nxt.prompt_intent, "unlabeled"),
             "prompt_intent": None if nxt is None else nxt.prompt_intent,
@@ -104,6 +127,9 @@ def session_checkpoints(g):
 
 
 if __name__ == "__main__":
+    assert is_interrupt(" [Request interrupted by user for tool use]\n") and is_interrupt("<turn_aborted>\nThe user interrupted.\n</turn_aborted>")
+    assert not is_interrupt("[Request interrupted by user] but also fix the tests") and not is_interrupt("<turn_aborted>")
+    assert not is_interrupt("Exit code 137\n[Request interrupted by user for tool use]")
     assert is_injected("[Request interrupted by user]") and is_injected("[Image: image/png]") and is_injected("<command-name>/exit</command-name>")
     assert not is_injected("yes") and not is_injected("[Image: image/png] why is this broken?")
     def _check(kinds):  # rows are (turn_type, content)
@@ -111,16 +137,24 @@ if __name__ == "__main__":
             "tool_name": None, "file_path": None, "command": None, "input_chars": 0, "queue_op_subtype": None,
             "prompt_pushback": None, "prompt_intent": None, "timestamp": pd.NaT} for i, (k, t) in enumerate(kinds)]))
     one = _check([("user_prompt", "p1"), ("assistant_response", "a1")])
-    start, end = one  # session start: nothing seen yet, the first prompt is what is predicted
-    assert start["agent_turn_type"] == "session_start" and start["prefix_user"] == "[]" and start["agent_response"] == ""
-    assert start["first_prompt"] == "" and start["real_message"] == "p1" and start["behaviour"] == "unlabeled"
-    assert end["first_prompt"] == "p1" and end["real_action"] == "no_op" and end["behaviour"] == "completed"
+    assert len(one) == 1 and one[0]["first_prompt"] == "p1" and one[0]["real_action"] == "no_op"
+    assert one[0]["behaviour"] == "completed" and one[0]["is_last"] and not one[0]["interrupted"]
     two = _check([("user_prompt", "p1"), ("assistant_response", "a1"), ("user_prompt", "p2")])
-    assert two[1]["first_prompt"] == "p1" and two[1]["real_message"] == "p2" and json.loads(two[1]["prefix_user"]) == ["p1"]
+    assert two[0]["first_prompt"] == "p1" and two[0]["real_message"] == "p2" and json.loads(two[0]["prefix_user"]) == ["p1"]
+    assert two[0]["behaviour"] == "unlabeled" and not two[0]["is_last"] and two[1]["is_last"]
     multi = _check([("user_prompt", "p1"), ("assistant_response", "a1?"), ("tool_use", None), ("assistant_response", "x" * 9000)])
-    assert multi[1]["agent_response"] == "a1?\n\n" + "x" * 9000 and not multi[1]["ends_with_question"]
+    assert multi[0]["agent_response"] == "a1?\n\n" + "x" * 9000 and not multi[0]["ends_with_question"]
     pre = _check([("assistant_response", "a0"), ("user_prompt", "p1")])
-    assert len(pre) == 2 and pre[0]["agent_turn_type"] != "session_start" and pre[0]["first_prompt"] == "" and pre[1]["first_prompt"] == "p1"
+    assert pre[0]["first_prompt"] == "" and pre[1]["first_prompt"] == "p1"
+    # marker after agent output: folded into the next user action as interrupted, not a turn of its own
+    cut = _check([("user_prompt", "p1"), ("tool_use", None), ("tool_result", "r"), ("user_prompt", "[Request interrupted by user for tool use]"),
+                  ("user_prompt", "p2"), ("assistant_response", "a2")])
+    assert len(cut) == 2 and cut[0]["interrupted"] and cut[0]["real_message"] == "p2" and not cut[1]["interrupted"]
+    own = _check([("user_prompt", "p1"), ("user_prompt", "[Request interrupted by user]"), ("user_prompt", "p2"), ("assistant_response", "a2")])
+    assert not any(r["interrupted"] for r in own) and own[0]["real_message"] == "p2"
+    queued = _check([("user_prompt", "p1"), ("assistant_response", "a1"), ("queue_operation", None),
+                     ("user_prompt", "<turn_aborted>\nstopped\n</turn_aborted>"), ("user_prompt", "p2")])
+    assert not queued[0]["interrupted"] and queued[0]["real_message"] == "p2"
     c = pd.read_parquet(D / "interim/conv_slim.parquet")
     out = []
     for sid, g in c.groupby("session_id", sort=False):

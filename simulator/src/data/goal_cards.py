@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[3]
 D = ROOT / "simulator" / "data"
 FIELDS = ("objective", "constraints", "private_facts", "intervention_conditions")
 HOLDERS = {"in_head", "privately_retrievable", "in_repo"}
-CARD_VERSION = 2  # bump when the prompt or format changes: cards of different versions must not be mixed
+CARD_VERSION = 3  # bump when the prompt or format changes: cards of different versions must not be mixed
 SYSTEM = """You are given a transcript of a coding session between a developer (USER lines, numbered [U1], [U2], ...) and an AI agent (AGENT lines). Describe the developer as they were when the session began: what they wanted, and what they already knew or preferred.
 
 Source rule (most important): every item must come from something the developer said in a USER message. AGENT lines are context only, to help you understand what the developer meant. Anything the agent found, proposed, chose, ran or concluded is NOT the developer's knowledge or requirement, even if the developer accepted it. Examples of what to leave out: bugs, causes, files, commit hashes or branch names that only the agent identified; libraries or designs the agent picked. If the developer only replies "yes" or "go ahead", that adds no new fact.
@@ -33,6 +33,8 @@ Reply with ONE JSON object with exactly these keys:
 - "in_head": only the developer knows it (a preference, intention or decision). retrieval_path is "".
 - "privately_retrievable": the developer can look it up somewhere the agent cannot (their own accounts, dashboards, devices, conversations). retrieval_path says where.
 - "in_repo": it can be found by reading the repository or running commands there. retrieval_path names the file or command.
+
+A USER line marked "(stopped the agent)" means the developer interrupted the agent mid-turn before writing it; that can show an intervention condition.
 
 An empty list is correct whenever the developer's messages give nothing for it. Never invent items to fill a list. At most 6 items per list.
 Write in your own words; do not copy phrases from user messages.
@@ -97,7 +99,7 @@ def transcript(g):
             n += 1; parts.append(f"[U{n}] USER: {r.first_prompt}")
         if r.agent_response: parts.append(f"AGENT: {r.agent_response}")
         if isinstance(r.real_message, str):
-            n += 1; parts.append(f"[U{n}] USER: {r.real_message}")
+            n += 1; parts.append(f"[U{n}] USER{' (stopped the agent)' if r.interrupted else ''}: {r.real_message}")
     return anon("\n".join(parts)), n
 
 
@@ -114,7 +116,7 @@ def main():
     client = make_client()
 
     cp = pd.read_parquet(D / "processed/checkpoints.parquet", filters=[("split", "==", a.split)],
-                         columns=["session_id", "idx", "first_prompt", "agent_response", "real_message"])
+                         columns=["session_id", "idx", "first_prompt", "agent_response", "real_message", "interrupted"])
     # sessions without any user prompt have no user intent to reconstruct
     sids = cp[cp.first_prompt != ""].session_id.drop_duplicates().sample(frac=1, random_state=0).tolist()
     out = D / f"cards/goal_cards_{a.split}.jsonl"
@@ -198,11 +200,13 @@ if __name__ == "__main__":
     assert leaks({"objective": "Please also add retry logic with exponential backoff to the client"}, "build a client", _late)
     assert not leaks({"objective": "Make the HTTP client resilient."}, "build a client", _late)
     _a, _m = "word " * 10000, "more " * 4000  # spaced: one long run would be masked as a token
-    _g = pd.DataFrame([{"idx": 0, "first_prompt": "p1", "agent_response": _a, "real_message": _m},
-                       {"idx": 1, "first_prompt": "p1", "agent_response": "z", "real_message": None}])
+    _g = pd.DataFrame([{"idx": 0, "first_prompt": "p1", "agent_response": _a, "real_message": _m, "interrupted": False},
+                       {"idx": 1, "first_prompt": "p1", "agent_response": "z", "real_message": None, "interrupted": False}])
     assert transcript(_g) == ("\n".join(["[U1] USER: p1", "AGENT: " + _a, "[U2] USER: " + _m, "AGENT: z"]), 2)
     _g.loc[0, "first_prompt"] = ""
     assert transcript(_g)[0].startswith("AGENT: ") and "[U1] USER: " in transcript(_g)[0] and transcript(_g)[1] == 1
+    _g.loc[0, "interrupted"] = True
+    assert "[U1] USER (stopped the agent): " + _m in transcript(_g)[0]
     _ok = {"objective": "o", "constraints": [{"text": "c", "source": 1}], "intervention_conditions": [],
            "private_facts": [{"id": "F1", "fact": "f", "holder": "in_head", "retrieval_path": "memory", "source": 2}]}
     assert parse_card(json.dumps(_ok), 2)["private_facts"][0]["retrieval_path"] == ""

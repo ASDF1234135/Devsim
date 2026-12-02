@@ -11,12 +11,13 @@ import numpy as np, pandas as pd
 from dotenv import load_dotenv
 from anonymize import anon
 from llm import chat, extract_json, make_client
-from metrics import LABELS, evaluate, labelled, table
+from metrics import LABELS, MESSAGE_LABELS, evaluate, labelled, table
 
 ROOT = Path(__file__).resolve().parents[3]
 D = ROOT / "simulator" / "data"
-ASK = ("You are a developer working with a coding agent. The agent just finished its turn. What do you do next? "
-       "Answer with JSON {\"behaviour\": X}, X one of: completed (send nothing: you are done), short_reply (a short reply or anything else), "
+ASK = ("You are a developer working with a coding agent. The agent just finished its turn and you reply to it. "
+       "What kind of message do you send? "
+       "Answer with JSON {\"behaviour\": X}, X one of: short_reply (a short reply or anything else), "
        "external_setting (git, tests or connecting services), new_requirement (ask for new code or a refactor), "
        "ask_question (ask to understand something), debug (ask to debug a problem). "
        "Output only the behaviour key: no reasoning, no other keys.")
@@ -28,7 +29,7 @@ def parse_label(text):
     """(label, None) or ("parse_failed", why)."""
     try: x = extract_json(text)["behaviour"]
     except (ValueError, KeyError, TypeError) as e: return "parse_failed", f"{type(e).__name__}: {e}"
-    return (x, None) if x in LABELS else ("parse_failed", f"unknown label: {x!r}")
+    return (x, None) if x in MESSAGE_LABELS else ("parse_failed", f"unknown label: {x!r}")
 
 
 def state_of(r):
@@ -50,7 +51,8 @@ def sampled_baseline(dv, tr):
 
 
 if __name__ == "__main__":
-    assert parse_label('{"behaviour": "completed"}') == ("completed", None)
+    assert parse_label('{"behaviour": "short_reply"}') == ("short_reply", None)
+    assert parse_label('{"behaviour": "completed"}')[0] == "parse_failed"  # never asked: scored rows are replies
     assert parse_label('```json {"behaviour": "debug"} ```') == ("debug", None)
     assert parse_label('{"behaviour": "ask_question", "reasoning": "extra keys are fine"}') == ("ask_question", None)
     assert all(parse_label(t)[0] == "parse_failed" for t in (None, '{"behaviour": "no', '{"x": 1}', '{"behaviour": "maybe"}', '[1]'))

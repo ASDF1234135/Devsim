@@ -29,7 +29,7 @@ def rows_for(by_id, ids):
 
 def main():
     cp = pd.read_parquet(D / "processed/checkpoints.parquet",
-                         columns=["checkpoint_id", "split", "comp", "agent_turn_type", "behaviour"])
+                         columns=["checkpoint_id", "split", "comp", "agent_turn_type", "behaviour", "is_last"])
     by_id = cp.set_index("checkpoint_id")
     train = labelled(cp[cp.split == "train"])
     reports = {"all_labelled_dev": evaluate(cp, labelled(cp[cp.split == "dev"]), {}),

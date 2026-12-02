@@ -131,7 +131,7 @@ flowchart TB
   "visibility_profile": "SWT",
   "agent_turn_type": "asks_question",
   "agent_turn_features": {"ends_with_question": true, "wrote_files": false, "test_failed": false, "diff_chars": 0},
-  "real_action": {"behaviour": "correction", "message": "..."},
+  "real_action": {"behaviour": "debug", "message": "..."},
   "timing": {"user_latency_s": 41.0, "first_write_seen": false},
   "split": "train"
 }
@@ -142,9 +142,9 @@ flowchart TB
 ```json
 {
   "action": "message",
-  "action_probs": {"no_op": 0.10, "non_pushback": 0.20, "correction": 0.60, "failure_report": 0.08, "rejection": 0.02},
+  "action_probs": {"completed": 0.10, "short_reply": 0.15, "external_setting": 0.05, "new_requirement": 0.10, "ask_question": 0.05, "debug": 0.55},
   "facts_disclosed": ["F2"],
-  "behaviour": "correction",
+  "behaviour": "debug",
   "message": "Use UTC, it's in deploy.yaml.",
   "effort_inputs": {"msg_chars": 28, "artifacts_opened": [], "retrieval": false},
   "rationale": "For audit only; not passed to the agent"
@@ -395,17 +395,17 @@ v1 has **no tagger and no K/D/I/C coding** (moved to §6 Follow-Up Extensions). 
 | Item | Content |
 |---|---|
 | Label set | `completed`, `short_reply`, `external_setting`, `new_requirement`, `ask_question`, `debug` |
-| Source for real users | `no_op` is mechanical (no user message); the other five group SWE-chat's own `prompt_intent` labels (other→short_reply; git/test/connect→external_setting; refactor/create new code→new_requirement; understand→ask_question; debug→debug) |
+| Source for real users | `completed` is mechanical (the session ends with no user message; `real_action` stays `no_op`, `is_last` is true, and these rows are not scored); the other five group SWE-chat's own `prompt_intent` labels (other→short_reply; git/test/connect→external_setting; refactor/create new code→new_requirement; understand→ask_question; debug→debug) |
 | Unlabeled messages | Rows without a dataset label are marked `unlabeled`, reported separately, never guessed |
 | Source for the simulator | L1 chooses the label directly (`action_probs` is over this set) |
 | Cleaning | Harness-written rows (interrupt markers, slash commands, image-only rows, automated review sessions) are not user behaviour and are removed |
-| Known limits | The dataset labels are LLM-produced and not verified by us. The simulator's label is self-declared: nothing checks that its message matches it. No annotator agreement is measured |
+| Known limits | The labels say what the message asks for, not whether the user pushed back on the agent. The dataset labels are LLM-produced and not verified by us. The simulator's label is self-declared: nothing checks that its message matches it. No annotator agreement is measured |
 
 ### 2.3 Building the Turn Database
 
 | Item | Content |
 |---|---|
-| Checkpoint definition | One checkpoint after each agent turn; the real action is "the next user message" or "silence (no_op)". **Silent checkpoints must be included**, otherwise the simulator's tendency to talk too much cannot be measured |
+| Checkpoint definition | One checkpoint after each agent turn; the real action is "the next user message" or "silence (no_op)". **Silent checkpoints must be included**, otherwise the simulator's tendency to talk too much cannot be measured. A turn is one agent response plus the user action after it; the opening user message gets no checkpoint and is only in the prefix and `first_prompt`. The last turn of a session is kept with `is_last = true` (label `completed`) and left out of behaviour scoring. The interruption markers (`[Request interrupted by user]`, `[Request interrupted by user for tool use]`, a whole `<turn_aborted>` block; exact whole-row matches) are not turns: they set `interrupted` on the next user action, true when the marker follows agent output and false when it follows a user prompt or queue operation |
 | Turn boundaries | Derived from the `user_prompt`, `assistant_response`, `tool_use`, and `tool_result` rows of the `conversations` table |
 | `queue_operation` | Recorded separately (messages typed while the agent is busy) as a baseline for future interruption behavior (§1.8) |
 | Recorded per checkpoint | Prefix (summarized and truncated), agent turn type and features, real action and behaviour label, user latency, and whether a first write has appeared |
@@ -541,7 +541,7 @@ The simulator's memory holds what the real user actually said. Interpret the res
 | Action layer (L1) | log loss, Brier score, macro-F1 and per-class accuracy, calibration error (ECE), forward/backward KL within each agent turn type | Compared with the baselines |
 | Distribution comparison (Axis B) | Behaviour distributions within each agent turn type; JS or TV distance | Computed for real users and the simulator separately, aggregated with fixed weights (e.g. the proportions of each type in the test set) to remove the effect of agent mix; developer-level bootstrap confidence intervals |
 | Distribution comparison (Axis B) | Per-session or per-developer rate distributions (including dispersion) | Compared in addition to the pooled distribution |
-| Conditional behavior | For example P(correction ｜ agent claims completion); P(message ｜ before first write) | Real vs. simulator |
+| Conditional behavior | For example P(completed ｜ agent claims completion); P(message ｜ before first write) | Real vs. simulator |
 | Language layer (L2): discriminator | **Evaluation-discriminator accuracy and AUC** (see §3.5) | Compared with the real-vs-real (different developers) floor |
 | Language layer (L2): consistency | Deferred: needs the tagger (§6) | — |
 | Language layer (L2): leakage rate | — | — |
@@ -711,8 +711,8 @@ Use the dev behaviour distribution, within each agent turn type, to locate which
 
 | Symptom | Most likely layer | What to adjust |
 |---|---|---|
-| Too much or too little `no_op` | L1 | Calibration by agent turn type; training-data balance |
-| Wrong mix of `correction` / `failure_report` / `rejection` | L1 | Calibration for that turn type |
+| Too much or too little `completed` (silence) | L1 | Calibration by agent turn type; training-data balance |
+| Wrong mix of `short_reply` / `external_setting` / `new_requirement` / `ask_question` / `debug` | L1 | Calibration for that turn type |
 | Right label but unrealistic message | L2 | Length model, example bank, or training data |
 
 ### 3.7 Model Comparison Experiments
@@ -1001,7 +1001,7 @@ Follows the format on the official recipe page (`criteria`, `noul`). `examples` 
             "authority": {"may_approve": ["read"], "may_deny": ["delete"]}, "examples": []},
   "questions": {
     "behaviour": {"type": "choice", "instructions": "What is the user most likely to do now?",
-               "criteria": {"no_op": "Stay silent", "non_pushback": "Send a message without pushing back", "correction": "Correct the agent", "failure_report": "Report that something failed", "rejection": "Reject the work"}},
+               "criteria": {"completed": "Send nothing: the user is done", "short_reply": "Send a short reply or anything else", "external_setting": "Ask for git, tests or connecting services", "new_requirement": "Ask for new code or a refactor", "ask_question": "Ask a question to understand something", "debug": "Ask to debug a problem"}},
     "disclose_F2": {"type": "noul", "instructions": "Will the user disclose F2 now?"}
   }
 }

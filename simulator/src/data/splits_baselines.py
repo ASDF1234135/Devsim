@@ -5,7 +5,7 @@ Null user_id (31% of sessions) is not a link: those sessions group by repo only.
 import json
 import numpy as np, pandas as pd
 from pathlib import Path
-from metrics import evaluate, floor, labelled, table, turn_weights
+from metrics import LABELS, evaluate, floor, labelled, table, turn_weights
 
 D = Path(__file__).resolve().parents[2] / "data"
 
@@ -79,10 +79,13 @@ report = {
     "turn_type_by_split": pd.crosstab(cp.agent_turn_type, cp.split).to_dict(),
     "leave_one_agent_out_folds": loao,
     "behaviour_share_by_split": pd.crosstab(cp.split, cp.behaviour, normalize="index").round(4).to_dict("index"),
+    "scored_checkpoints_by_split": labelled(cp).split.value_counts().to_dict(),
+    "unlabeled_messages_by_split": cp[~cp.is_last & ~cp.behaviour.isin(LABELS)].split.value_counts().to_dict(),
+    "interrupted_share_by_split": cp[~cp.is_last].groupby("split").interrupted.mean().round(4).to_dict(),
     "sessions_per_agent": s.agent.value_counts().to_dict(),
     "baselines_dev_no_op": base, "baselines_dev_behaviour": behaviour, "real_vs_real_floor_full": full_floor,
     "time_model_v0": time_model,
-    "no_calibration_data_types": [t for t, n in dv.agent_turn_type.value_counts().items() if n < 200],
+    "no_calibration_data_types": [t for t, n in labelled(dv).agent_turn_type.value_counts().items() if n < 200],
 }
 (D / "reports/stage1_report.json").write_text(json.dumps(report, indent=2, default=str))
 print(json.dumps({k: report[k] for k in ("split_sessions", "split_checkpoints", "no_op_rate_by_split", "baselines_dev_no_op", "real_vs_real_floor_full", "leave_one_agent_out_folds", "behaviour_share_by_split")}, indent=1, default=str))

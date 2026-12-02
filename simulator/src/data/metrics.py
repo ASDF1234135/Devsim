@@ -10,11 +10,14 @@ from sklearn.metrics import f1_score
 
 LABELS = ["completed", "short_reply", "external_setting", "new_requirement", "ask_question", "debug"]
 K = len(LABELS)
+# what models are asked: scored rows are never a session's last turn, so never `completed` (its probability is 0)
+MESSAGE_LABELS = LABELS[1:]
 GAPS = ("forward_kl", "backward_kl", "js", "tv")
 
 
 def labelled(rows):
-    return rows[rows.behaviour.isin(LABELS)]
+    """Rows scored on behaviour: a known label, and not a session's last turn (is_last)."""
+    return rows[rows.behaviour.isin(LABELS) & ~rows.is_last]
 
 
 def turn_weights(cp):
@@ -133,7 +136,7 @@ if __name__ == "__main__":
     assert np.allclose(big, [kl(p, q), kl(q, p), (kl(p, m) + kl(q, m)) / 2, .2], atol=1e-6)
     assert np.allclose(big, [.1046, .0915, .0242, .2], atol=1e-4)
     pool = pd.DataFrame({"comp": np.repeat(range(20), 50), "agent_turn_type": "a",
-                         "behaviour": np.tile(["completed", "debug"], 500)})
+                         "behaviour": np.tile(["completed", "debug"], 500), "is_last": False})
     f_full, f_small = floor(pool, {"a": 1.0}), floor(pool, {"a": 1.0}, {"a": 10})
     assert f_full["js"]["mean"] < 1e-9 < f_small["js"]["mean"]
     print("ok")

@@ -131,7 +131,7 @@ flowchart TB
   "visibility_profile": "SWT",
   "agent_turn_type": "asks_question",
   "agent_turn_features": {"ends_with_question": true, "wrote_files": false, "test_failed": false, "diff_chars": 0},
-  "real_action": {"behaviour": "correction", "message": "..."},
+  "real_action": {"behaviour": "debug", "message": "..."},
   "timing": {"user_latency_s": 41.0, "first_write_seen": false},
   "split": "train"
 }
@@ -142,9 +142,9 @@ flowchart TB
 ```json
 {
   "action": "message",
-  "action_probs": {"no_op": 0.10, "non_pushback": 0.20, "correction": 0.60, "failure_report": 0.08, "rejection": 0.02},
+  "action_probs": {"completed": 0.10, "short_reply": 0.15, "external_setting": 0.05, "new_requirement": 0.10, "ask_question": 0.05, "debug": 0.55},
   "facts_disclosed": ["F2"],
-  "behaviour": "correction",
+  "behaviour": "debug",
   "message": "用 UTC，在 deploy.yaml 裡。",
   "effort_inputs": {"msg_chars": 14, "artifacts_opened": [], "retrieval": false},
   "rationale": "僅供稽核，不傳給 agent"
@@ -395,17 +395,17 @@ v1 **不做 tagger，也不做 K/D/I/C 編碼**（移到 §6 後續擴充）。�
 | 項目 | 內容 |
 |---|---|
 | 標籤集 | `completed`, `short_reply`, `external_setting`, `new_requirement`, `ask_question`, `debug` |
-| 真人側來源 | `no_op` 由機械規則判定（使用者沒有發訊息）；其餘五類由 SWE-chat 自帶的 `prompt_intent` 標籤歸併（other→short_reply; git/test/connect→external_setting; refactor/create new code→new_requirement; understand→ask_question; debug→debug） |
+| 真人側來源 | `completed` 由機械規則判定（session 結束且使用者沒有發訊息；`real_action` 仍為 `no_op`，`is_last` 為 true，不納入評分）；其餘五類由 SWE-chat 自帶的 `prompt_intent` 標籤歸併（other→short_reply; git/test/connect→external_setting; refactor/create new code→new_requirement; understand→ask_question; debug→debug） |
 | 無標籤訊息 | 資料集沒有標籤者記為 `unlabeled`，單獨列出，不猜測 |
 | simulator 側來源 | 由 L1 直接選出標籤（`action_probs` 即在此標籤集上） |
 | 清理 | harness 寫入的列（中斷標記、斜線指令、只有圖片的列、自動審核 session）不是使用者行為，一律移除 |
-| 已知限制 | 資料集標籤由 LLM 產生，我們未驗證；simulator 的標籤是自我宣告，沒有檢查訊息是否與標籤一致；未量測標註者一致性 |
+| 已知限制 | 標籤描述訊息要求什麼，而非使用者是否反駁 agent；資料集標籤由 LLM 產生，我們未驗證；simulator 的標籤是自我宣告，沒有檢查訊息是否與標籤一致；未量測標註者一致性 |
 
 ### 2.3 建立回合資料庫
 
 | 項目 | 內容 |
 |---|---|
-| Checkpoint 定義 | 每個 agent 回合結束後設一個 checkpoint，真實動作為「下一則使用者訊息」或「沉默（no_op）」。**必須包含沉默的 checkpoint**，否則無法量測 simulator 多話的問題 |
+| Checkpoint 定義 | 每個 agent 回合結束後設一個 checkpoint，真實動作為「下一則使用者訊息」或「沉默（no_op）」。**必須包含沉默的 checkpoint**，否則無法量測 simulator 多話的問題。一個回合是一次 agent 回覆加上其後的使用者動作；開場的使用者訊息不設 checkpoint，只放在 prefix 與 `first_prompt`。session 的最後一個回合保留並標記 `is_last = true`（標籤 `completed`），不納入行為評分。中斷標記（`[Request interrupted by user]`、`[Request interrupted by user for tool use]`、完整的 `<turn_aborted>` 區塊；整列完全比對）不算回合：它們在下一個使用者動作上設定 `interrupted`，標記接在 agent 輸出之後為 true，接在使用者 prompt 或 queue operation 之後為 false |
 | 回合邊界 | 由 `conversations` 表的 `user_prompt`、`assistant_response`、`tool_use`、`tool_result` 列推得 |
 | `queue_operation` | 單獨記錄（agent 忙碌時輸入的訊息），作為日後打斷行為的基線（§1.8） |
 | 每個 checkpoint 記錄 | 前文（摘要與截斷）、agent 回合類型與特徵、真實動作與行為標籤、使用者延遲、是否已出現首次寫入 |
@@ -541,7 +541,7 @@ simulator 記憶放真人實際說過的話。結果解讀為單步擬真度的*
 | 動作層（L1） | log loss、Brier score、macro-F1 與每類準確率、校準誤差（ECE）、每個回合類型內的 forward／backward KL | 與基線比較 |
 | 分布比較（面向 B） | 每個回合類型內行為分布；JS 或 TV 距離 | 對真人與 simulator 各自計算，以固定權重（例如 test 集各類型的比例）加總，消除 agent 組成差異；以開發者為單位做 bootstrap 信賴區間 |
 | 分布比較（面向 B） | 每個 session 或每位開發者的比率分布（含離散程度） | 除了池化後的分布，也要比較 |
-| 條件行為 | 例如 P(correction ｜ agent 宣稱完成)；P(發訊息 ｜ 首次寫入前) | 真人與 simulator 比較 |
+| 條件行為 | 例如 P(completed ｜ agent 宣稱完成)；P(發訊息 ｜ 首次寫入前) | 真人與 simulator 比較 |
 | 語言層（L2）：判別器 | **評估用判別器的準確度與 AUC**（見 §3.5） | 與 real-vs-real（不同開發者）的下界比較 |
 | 語言層（L2）：一致性 | 暫緩：需要 tagger（§6） | — |
 | 語言層（L2）：洩漏率 | — | — |
@@ -711,8 +711,8 @@ flowchart TB
 
 | 症狀 | 最可能的層 | 調整什麼 |
 |---|---|---|
-| `no_op` 太多或太少 | L1 | 按回合類型校準；訓練資料平衡 |
-| `correction` / `failure_report` / `rejection` 比例不對 | L1 | 該回合類型的校準 |
+| `completed`（沉默）太多或太少 | L1 | 按回合類型校準；訓練資料平衡 |
+| `short_reply` / `external_setting` / `new_requirement` / `ask_question` / `debug` 比例不對 | L1 | 該回合類型的校準 |
 | 標籤對但訊息不像真人 | L2 | 長度模型、示例庫或訓練資料 |
 
 ### 3.7 模型比較實驗
@@ -1001,7 +1001,7 @@ seed: 0
             "authority": {"may_approve": ["read"], "may_deny": ["delete"]}, "examples": []},
   "questions": {
     "behaviour": {"type": "choice", "instructions": "使用者此刻最可能做什麼？",
-               "criteria": {"no_op": "不說話", "non_pushback": "發訊息但不反駁", "correction": "糾正 agent", "failure_report": "回報失敗", "rejection": "拒絕成果"}},
+               "criteria": {"completed": "不發訊息：使用者已完成", "short_reply": "簡短回覆或其他", "external_setting": "要求 git、測試或連接服務", "new_requirement": "要求新程式碼或重構", "ask_question": "提問以理解某事", "debug": "要求除錯"}},
     "disclose_F2": {"type": "noul", "instructions": "使用者此刻會揭露 F2 嗎？"}
   }
 }
