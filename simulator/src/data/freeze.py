@@ -17,7 +17,8 @@ CP_COLS = ["checkpoint_id", "split", "agent_turn_type", "real_action", "behaviou
 
 def digest(df, cols):
     """Hash of the rows' text, independent of row order and file format."""
-    text = df[cols].astype(str).sort_values(cols).to_csv(index=False, header=True)
+    # missing values are None or NaN depending on the pandas version: hash both as ""
+    text = df[cols].astype(object).where(df[cols].notna(), "").astype(str).sort_values(cols).to_csv(index=False, header=True)
     return hashlib.sha256(text.encode()).hexdigest()
 
 
@@ -39,6 +40,7 @@ def current():
 if __name__ == "__main__":
     a = pd.DataFrame({"x": ["b", "a"], "y": [True, False]})
     assert digest(a, ["x", "y"]) == digest(a.iloc[::-1], ["x", "y"]) != digest(a.assign(y=[True, True]), ["x", "y"])
+    assert digest(pd.DataFrame({"x": [None, "a"]}), ["x"]) == digest(pd.DataFrame({"x": [float("nan"), "a"]}), ["x"])
     ap = argparse.ArgumentParser(); ap.add_argument("--check", action="store_true"); args = ap.parse_args()
     versions = json.loads(RECORD.read_text()) if RECORD.exists() else []
     now = current()
