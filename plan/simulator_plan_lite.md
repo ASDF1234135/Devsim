@@ -30,7 +30,7 @@ flowchart LR
 |---|---|---|
 | **SWE-chat** | About 6,000 real sessions of users working with coding agents (Hugging Face `SALT-NLP/SWE-chat`, odc-by, still growing, so pin a version) | Example banks, calibration and (if needed) fine-tuning; the real distribution for Axis B; replay mode |
 | **SWE-Together** | 109 tasks with Docker environments and grading (Apache-2.0) | Axis A and live validation |
-| **The 48 tasks present in both** | Have both an environment and the full original session | Main data for Axis A; **never used for training or tuning decisions** |
+| **The 45 tasks present in both** | Have both an environment and the full original session | Main data for Axis A; **never used for training or tuning decisions** |
 
 ### 1.2 Build the Turn Dataset
 
@@ -61,7 +61,7 @@ A goal card is a per-session hidden state (hidden from the agent, visible to the
 |---|---|
 | Content | Objective, constraints, facts the user privately knows (with holder and retrieval path), intervention conditions |
 | SWE-chat | Rebuilt from the whole session by a **local model** (configured in `.env`), with **no verbatim copying of later user messages**; fields and generation method aligned with SWE-Together's session analysis to narrow the train/test card distribution gap |
-| The 48 overlapping tasks | Use SWE-Together's existing session analysis directly; do not rebuild |
+| The 45 overlapping tasks | Use SWE-Together's existing session analysis directly; do not rebuild |
 | Leakage audit | Compare n-gram overlap between the card and later messages; spot-check by humans |
 | Known risk | Cards are written in hindsight, so a model may learn to "follow the card"; hence an ablation of "with card" vs. "history only" |
 
@@ -69,12 +69,12 @@ A goal card is a per-session hidden state (hidden from the agent, visible to the
 
 ```mermaid
 flowchart TB
-  SC["SWE-chat<br/>about 6,000 sessions"] --> EX["Excluded: sessions matching the<br/>48 SWE-Together tasks"]
+  SC["SWE-chat<br/>about 6,000 sessions"] --> EX["Excluded: sessions matching the<br/>45 SWE-Together tasks"]
   SC --> SPL["Split by developer and repo<br/>(no developer or repo crosses splits)"]
   SPL --> TR["train: example banks, (if fine-tuning) training"]
   SPL --> DV["dev: calibration, choosing shot count, early stopping"]
   SPL --> TS["test: run once after freezing"]
-  EX --> T48["The 48 overlapping tasks"]
+  EX --> T48["The 45 overlapping tasks"]
   T48 --> LD["live-dev: monitoring, and the only place to adjust in live"]
   T48 --> LT["live-test: run once after freezing"]
 ```
@@ -144,7 +144,7 @@ Compare checkpoint by checkpoint on real SWE-chat sessions (teacher-forced): the
 **Tuning rules**
 - The evaluation discriminator is mandatory and independent: its architecture differs from any training or re-ranking discriminator, it is trained only after the generator is frozen, trained on train and evaluated on test; the primary model is DeBERTa-v3, with ModernBERT and a surface-feature model as cross-checks.
 - Behaviour rates are not direct tuning targets beyond the L1 ladder.
-- All tuning uses train and dev only, one knob at a time, with a manifest recorded; the 48 overlapping tasks are not used for tuning, and Axis A numbers are only monitored on live-dev at this stage.
+- All tuning uses train and dev only, one knob at a time, with a manifest recorded; the 45 overlapping tasks are not used for tuning, and Axis A numbers are only monitored on live-dev at this stage.
 
 **Conditions to enter live (numeric thresholds set in advance)**: the action layer beats the empirical-frequency baseline; the distribution gap within each turn type is close to the real-vs-real floor; the L2 discriminator accuracy is close to the floor, with leakage and diversity on target; leakage and parse-failure rates are below thresholds; turn types without real data are marked "no calibration data".
 
@@ -170,7 +170,7 @@ flowchart LR
 |---|---|
 | How it is replaced | Keep SWE-Together's sandbox, grading, and `max_messages` limit; implement the same `UserAgent.process()` interface; an AgentAdapter lets replay and live share the same simulator, and event log |
 | Observation and tools | By default the same information SWE-Together's simulator sees (SWT profile); no file modification and no direct environment access |
-| Tasks and agents | Split the 48 overlapping tasks into live-dev and live-test; at least two agents, one of which is not in the training data to test generalization; k repeats per task; SWE-Together's original simulator is also run as a comparison |
+| Tasks and agents | Split the 45 overlapping tasks into live-dev and live-test; at least two agents, one of which is not in the training data to test generalization; k repeats per task; SWE-Together's original simulator is also run as a comparison |
 | Limits on live adjustment | Only fix dynamic problems that replay cannot show (memory and state, repetition, stopping conditions, how context is summarized), and only on live-dev; **do not re-tune action probabilities, example banks, or L2 settings** |
 | Freezing and final evaluation | Freeze L1, L2, the discriminator, calibration artifacts, and the scoring rules (`v1-frozen`); run once each on SWE-chat test and live-test, with no further tuning |
 
@@ -245,7 +245,7 @@ The floor D_floor comes from repeated developer half-splits; both sides must hav
 
 - Whether d3 works on NVIDIA GPUs (officially tested only on AMD), and whether d3 few-shot and fine-tuning are feasible.
 - GPU models and counts (A100 at 40 or 80 GB, H200, and whether they share a machine).
-- The mapping between the 48 SWE-Together tasks and SWE-chat sessions, and details of SWE-Together's scoring script (matcher, position window, weights).
+- The mapping between the 45 SWE-Together tasks and SWE-chat sessions, and details of SWE-Together's scoring script (matcher, position window, weights).
 - Whether SWE-Together's harness can be pointed at our own simulator endpoint (LiteLLM).
 
 ---

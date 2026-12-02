@@ -42,16 +42,16 @@ flowchart LR
 |---|---|---|
 | SWE-chat（約 6,000 個真實 session，持續增長） | 示例庫與校準資料；（視需要）微調；做面向 B | replay（teacher-forced） |
 | SWE-Together（109 個任務，含 Docker 環境） | 面向 A 與 live 驗證 | replay + live |
-| 兩者重疊的 48 個任務 | 同時有環境與完整原始 session，面向 A 的主要資料；**不進入任何訓練，也不用於調整決策**（用法見 §2.7） | replay + live |
+| 兩者重疊的 45 個任務 | 同時有環境與完整原始 session，面向 A 的主要資料；**不進入任何訓練，也不用於調整決策**（用法見 §2.7） | replay + live |
 
 ```mermaid
 flowchart TB
-  SC["SWE-chat<br/>約 6,000 sessions"] --> EX["排除：對應 SWE-Together<br/>48 個任務的 session"]
+  SC["SWE-chat<br/>約 6,000 sessions"] --> EX["排除：對應 SWE-Together<br/>45 個任務的 session"]
   SC --> SPL["按開發者與 repo 切分"]
   SPL --> TR["train<br/>示例庫、（若微調）訓練"]
   SPL --> DV["dev<br/>校準、選 shot 數、早停"]
   SPL --> TS["test<br/>凍結後只跑一次"]
-  SW["SWE-Together<br/>109 個任務"] --> T48["重疊的 48 個任務"]
+  SW["SWE-Together<br/>109 個任務"] --> T48["重疊的 45 個任務"]
   EX --> T48
   T48 --> LD["live-dev<br/>live 階段唯一可調整處"]
   T48 --> LT["live-test<br/>凍結後只跑一次"]
@@ -422,8 +422,8 @@ simulator 在新任務上要依「使用者知道什麼、想要什麼」行動�
 | 洩漏稽核 | 比對卡片與後續訊息的 n-gram 重疊，抽樣人工複核 |
 | 已知風險 | 卡片由事後觀點產生，模型可能學到「照卡片做」的捷徑；訓練時的卡片（LLM 重建）與測試時的卡片（authored fixture、SWE-Together 的 session analysis）分布不同 |
 | 因應 | 做「有卡片」與「只有歷史」兩種條件的消融；面向 B 的結論註明是在卡片條件下取得 |
-| SWE-Together 的 48 個任務 | 直接使用其既有的 session analysis，不重建 |
-| 對齊 SWE-Together | SWE-chat 的卡片以與 session analysis 相同的欄位與生成方式重建（若其提示詞與格式未公開，則依其輸出欄位設計並盡量對齊），縮小訓練與測試卡片的分布差距；對齊程度只比較欄位層級統計（長度、事實數量），不用 48 個重疊任務調整提示詞（§2.7） |
+| SWE-Together 的 45 個任務 | 直接使用其既有的 session analysis，不重建 |
+| 對齊 SWE-Together | SWE-chat 的卡片以與 session analysis 相同的欄位與生成方式重建（若其提示詞與格式未公開，則依其輸出欄位設計並盡量對齊），縮小訓練與測試卡片的分布差距；對齊程度只比較欄位層級統計（長度、事實數量），不用 45 個重疊任務調整提示詞（§2.7） |
 
 ### 2.5 示例庫與訓練資料
 
@@ -456,8 +456,8 @@ simulator 在新任務上要依「使用者知道什麼、想要什麼」行動�
 |---|---|
 | 切分單位 | 按**開發者與 repo** 切 train／dev／test，同一開發者與同一 repo 不跨切分 |
 | 各切分用途 | train：示例庫與（若微調）訓練；dev：校準、選擇 shot 數與早停；test：只在凍結後跑一次 |
-| 排除 | SWE-Together 中來自 SWE-chat 的 48 個任務對應的 session：不進 train、dev、test，只用於面向 A |
-| 48 個重疊任務的用法 | 不用於任何調整（示例庫、校準、微調、選項決策、早停）。依 §4.2 的 live-dev／live-test 切分（replay 與 live 共用同一切分）：Phase 2 只在 live-dev 上監看面向 A 的指標，不據此做選擇；live-test 在凍結後只跑一次；live 階段的調整限制見 §4.4 |
+| 排除 | SWE-Together 中來自 SWE-chat 的 45 個任務對應的 session：不進 train、dev、test，只用於面向 A |
+| 45 個重疊任務的用法 | 不用於任何調整（示例庫、校準、微調、選項決策、早停）。依 §4.2 的 live-dev／live-test 切分（replay 與 live 共用同一切分）：Phase 2 只在 live-dev 上監看面向 A 的指標，不據此做選擇；live-test 在凍結後只跑一次；live 階段的調整限制見 §4.4 |
 | leave-one-agent-out | 預先製作折（需先統計各 agent 的 session 數）。示例庫與校準可按折重建，成本低；若升級到微調，每一折都要重新訓練，首版只對 L1 做 |
 | 凍結 | 切分在階段 1 結束時凍結並版本化 |
 
@@ -465,7 +465,7 @@ simulator 在新任務上要依「使用者知道什麼、想要什麼」行動�
 
 | 項目 | 內容 |
 |---|---|
-| 對應表 | 建立 48 個任務與 SWE-chat session 的對應（需確認任務中保存的 session 識別資訊） |
+| 對應表 | SWE-Together 109 個任務中有 45 個對應到 SWE-chat session：43 個依任務 id（id 的十六進位尾碼即 session id 的前綴，也能找到 fork 的 repo），2 個依任務的逐字摘錄。先前預期的另外 3 個（48）兩種方法都找不到，因此重疊數為 45。僅由摘錄指到的另一個 session（同一計畫的重跑）也排除在 train/dev/test 之外 |
 | gold | 對每個任務把原始使用者訊息拆成 **atomic intents**，並標註動作類型、觸發條件與出現位置，作為面向 A 的 gold |
 | 不納入 | 其他來源的任務（DataClaw、Pi-staging、Hyperswitch）格式不同，首版不納入 |
 
@@ -491,7 +491,7 @@ simulator 在新任務上要依「使用者知道什麼、想要什麼」行動�
 | 交付物 | 通過條件（數值門檻事先設定） |
 |---|---|
 | 行為標籤 | 已移除 harness 寫入的列；回報標籤覆蓋率與無標籤比例 |
-| 回合資料庫與切分 | 無開發者與 repo 洩漏；48 個重疊任務已排除；各回合類型樣本量已盤點 |
+| 回合資料庫與切分 | 無開發者與 repo 洩漏；45 個重疊任務已排除；各回合類型樣本量已盤點 |
 | 隱藏狀態卡片 | 洩漏稽核通過；抽樣複核合格 |
 | 示例庫與訓練資料 | 標籤品質已量化；清洗與匿名化完成；示例庫只來自 train |
 | SWE-Together 任務對應與 gold | 對應表完整；atomic intents 經抽樣複核 |
@@ -548,7 +548,7 @@ simulator 記憶放真人實際說過的話。結果解讀為單步擬真度的*
 | 語言層（L2）：風格分布 | 訊息長度、簡短交易式比例、客套用語、路徑與程式碼引用、疑問句比例 | 與真實分布比較 |
 | 語言層（L2）：多樣性 | distinct-n、同一情境多次取樣的差異、長度分布的離散程度 | 防止模式崩塌 |
 | 語言層（L2）：人／LLM 評審 | 真實性評審 | 只做偶爾稽核（SWE-Together 的 Turing 通過率僅 46%，不適合作為主要依據） |
-| 單任務 coverage（面向 A，48 個任務） | Intent recall／precision | gold intent 是否在對應位置（容許小的位置視窗）被 simulator 表達；非 no_op 的訊息有多少落在某個 gold intent 內 |
+| 單任務 coverage（面向 A，45 個任務） | Intent recall／precision | gold intent 是否在對應位置（容許小的位置視窗）被 simulator 表達；非 no_op 的訊息有多少落在某個 gold intent 內 |
 | 單任務 coverage（面向 A） | Action-type recall／precision；時機對齊 | — |
 | 單任務 coverage（面向 A） | 匹配方式 | 用固定的強模型，並以人工標籤抽樣驗證 |
 
@@ -738,7 +738,7 @@ flowchart TB
 | 規則 | 內容 |
 |---|---|
 | 資料使用 | 所有調整只用 train／dev：S1 的示例庫來自 train，S2 的校準來自 dev，兩者不重疊 |
-| 48 個重疊任務 | 不用於調整決策；Phase 2 只在 live-dev 上監看面向 A，live-test 凍結後只跑一次（§2.7） |
+| 45 個重疊任務 | 不用於調整決策；Phase 2 只在 live-dev 上監看面向 A，live-test 凍結後只跑一次（§2.7） |
 | 流程 | 一次一個旋鈕；每次寫 manifest 與 changelog |
 | 升級與選擇 | L1 依 §3.4 的遞進規則升級；L2 依 §3.5 的決策關卡選擇 |
 | 報告 | 每個階段都同時報告基線與 real-vs-real 下界 |
@@ -790,7 +790,7 @@ flowchart LR
 
 | 項目 | 內容 |
 |---|---|
-| 任務切分 | 48 個重疊任務切成 **live-dev** 與 **live-test**（按任務切分，事先固定；replay 與 live 共用同一切分） |
+| 任務切分 | 45 個重疊任務切成 **live-dev** 與 **live-test**（按任務切分，事先固定；replay 與 live 共用同一切分） |
 | 切分的用途 | live-dev：Phase 2 起可作監看（不據此做選擇），live 階段的動態問題調整也只用它（§4.4）；live-test：凍結後只跑一次 |
 | agent | 至少兩個 agent，其中一個**不在訓練資料的 agent 清單中**，用來檢驗新 agent 的泛化；每個任務 k 次重複 |
 | 對照 | 另外跑 SWE-Together 原本的 simulator |

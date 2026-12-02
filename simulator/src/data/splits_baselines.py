@@ -28,7 +28,7 @@ s["comp"] = [find("r:" + r) for r in s.repo_id]
 n_cp = cp.groupby("session_id").size()
 s["n_cp"] = s.session_id.map(n_cp).fillna(0).astype(int)
 s["split"] = None
-s.loc[s.session_id.isin(swt.session_id.dropna()), "split"] = "swt_overlap"  # excluded from train/dev/test (§2.7)
+s.loc[s.session_id.isin(pd.concat([swt.session_id, swt.dup_session_id]).dropna()), "split"] = "swt_overlap"  # excluded from train/dev/test (§2.7)
 
 # greedy balanced assignment of whole components; mapped sessions don't count toward targets
 w = s[s.split.isna()].groupby("comp").n_cp.sum().sample(frac=1, random_state=0).sort_values(ascending=False, kind="stable")

@@ -42,16 +42,16 @@ flowchart LR
 |---|---|---|
 | SWE-chat (about 6,000 real sessions, still growing) | Example banks and calibration data; fine-tuning if needed; Axis B | replay (teacher-forced) |
 | SWE-Together (109 tasks, with Docker environments) | Axis A and live validation | replay + live |
-| The 48 overlapping tasks | Have both an environment and the full original session; main data for Axis A; **never used for training or for tuning decisions** (usage in §2.7) | replay + live |
+| The 45 overlapping tasks | Have both an environment and the full original session; main data for Axis A; **never used for training or for tuning decisions** (usage in §2.7) | replay + live |
 
 ```mermaid
 flowchart TB
-  SC["SWE-chat<br/>about 6,000 sessions"] --> EX["Excluded: sessions matching the<br/>48 SWE-Together tasks"]
+  SC["SWE-chat<br/>about 6,000 sessions"] --> EX["Excluded: sessions matching the<br/>45 SWE-Together tasks"]
   SC --> SPL["Split by developer and repo"]
   SPL --> TR["train<br/>example banks, (if fine-tuning) training"]
   SPL --> DV["dev<br/>calibration, choosing shot count, early stopping"]
   SPL --> TS["test<br/>run once after freezing"]
-  SW["SWE-Together<br/>109 tasks"] --> T48["The 48 overlapping tasks"]
+  SW["SWE-Together<br/>109 tasks"] --> T48["The 45 overlapping tasks"]
   EX --> T48
   T48 --> LD["live-dev<br/>the only place to adjust in live"]
   T48 --> LT["live-test<br/>run once after freezing"]
@@ -422,8 +422,8 @@ On a new task the simulator must act according to "what the user knows and wants
 | Leakage audit | Compare n-gram overlap between the card and later messages, with manual spot checks |
 | Known risk | The card is produced with hindsight, so the model may learn a "follow the card" shortcut; training-time cards (LLM-reconstructed) differ in distribution from test-time cards (authored fixtures, SWE-Together's session analysis) |
 | Mitigation | Run an ablation with a card vs. history only; state that Axis B conclusions were obtained under the card condition |
-| The 48 SWE-Together tasks | Use their existing session analysis directly; do not rebuild |
-| Alignment with SWE-Together | SWE-chat cards are rebuilt with the same fields and generation method as the session analysis (if its prompt and format are not public, design from its output fields and align as closely as possible) to narrow the train/test card distribution gap; alignment is checked only through field-level statistics (length, number of facts), without using the 48 overlapping tasks to tune the prompt (§2.7) |
+| The 45 SWE-Together tasks | Use their existing session analysis directly; do not rebuild |
+| Alignment with SWE-Together | SWE-chat cards are rebuilt with the same fields and generation method as the session analysis (if its prompt and format are not public, design from its output fields and align as closely as possible) to narrow the train/test card distribution gap; alignment is checked only through field-level statistics (length, number of facts), without using the 45 overlapping tasks to tune the prompt (§2.7) |
 
 ### 2.5 Example Banks and Training Data
 
@@ -456,8 +456,8 @@ A small set of types determined mechanically from tool calls and responses, used
 |---|---|
 | Unit of splitting | Split train/dev/test by **developer and repo**; the same developer or repo never spans splits |
 | Use of each split | train: example banks and (if fine-tuning) training; dev: calibration, choosing the number of shots, and early stopping; test: run only once after freezing |
-| Exclusion | The sessions corresponding to the 48 SWE-Together tasks that come from SWE-chat are in none of train, dev, or test and are used only for Axis A |
-| Use of the 48 overlapping tasks | Not used for any tuning (example banks, calibration, fine-tuning, option decisions, early stopping). Per the live-dev / live-test split in §4.2 (replay and live share the same split): in Phase 2 only monitor Axis A metrics on live-dev and make no selections from them; run live-test once after freezing; limits on live-phase adjustment are in §4.4 |
+| Exclusion | The sessions corresponding to the 45 SWE-Together tasks that come from SWE-chat are in none of train, dev, or test and are used only for Axis A |
+| Use of the 45 overlapping tasks | Not used for any tuning (example banks, calibration, fine-tuning, option decisions, early stopping). Per the live-dev / live-test split in §4.2 (replay and live share the same split): in Phase 2 only monitor Axis A metrics on live-dev and make no selections from them; run live-test once after freezing; limits on live-phase adjustment are in §4.4 |
 | leave-one-agent-out | Prepare the folds in advance (first count sessions per agent). Example banks and calibration can be rebuilt per fold cheaply; if escalating to fine-tuning, every fold needs retraining, so the first version does it for L1 only |
 | Freezing | Splits are frozen and versioned at the end of Phase 1 |
 
@@ -465,7 +465,7 @@ A small set of types determined mechanically from tool calls and responses, used
 
 | Item | Content |
 |---|---|
-| Mapping table | Build a mapping between the 48 tasks and SWE-chat sessions (confirm which session identifiers the tasks retain) |
+| Mapping table | 45 of SWE-Together's 109 tasks map to SWE-chat sessions: 43 by task id (the id's hex suffix is the session id's prefix, which also finds forked repos) and 2 by the task's verbatim excerpts. The 3 more tasks expected earlier (48) were not found by either route, so 45 is the overlap. A different session that only the excerpts point to (a rerun of the same plan) is also excluded from train/dev/test |
 | Gold | For each task, split the original user messages into **atomic intents** and annotate action type, trigger condition, and position; these serve as the gold for Axis A |
 | Not included | Tasks from other sources (DataClaw, Pi-staging, Hyperswitch) have different formats and are not included in the first version |
 
@@ -491,7 +491,7 @@ A small set of types determined mechanically from tool calls and responses, used
 | Deliverable | Pass criteria (numeric thresholds set in advance) |
 |---|---|
 | Behaviour labels | Harness-written rows removed; label coverage and unlabeled share reported |
-| Turn database and splits | No developer or repo leakage; the 48 overlapping tasks excluded; sample sizes per agent turn type inventoried |
+| Turn database and splits | No developer or repo leakage; the 45 overlapping tasks excluded; sample sizes per agent turn type inventoried |
 | Hidden-state goal cards | Leakage audit passed; spot checks acceptable |
 | Example banks and training data | Label quality quantified; cleaning and anonymization done; example bank comes only from train |
 | SWE-Together task mapping and gold | Mapping table complete; atomic intents spot-checked |
@@ -548,7 +548,7 @@ The simulator's memory holds what the real user actually said. Interpret the res
 | Language layer (L2): style distribution | Message length, share of terse transactional messages, pleasantries, path and code references, share of questions | Compared with the real distribution |
 | Language layer (L2): diversity | distinct-n, variation across repeated samples for the same context, dispersion of the length distribution | Prevents mode collapse |
 | Language layer (L2): human / LLM judgments | Realism judgments | Occasional audits only (SWE-Together's Turing pass rate was only 46%, so it is unsuitable as the main evidence) |
-| Single-task coverage (Axis A, 48 tasks) | Intent recall/precision | Is each gold intent expressed by the simulator at the corresponding position (allowing a small position window); how many non-no_op messages fall within some gold intent |
+| Single-task coverage (Axis A, 45 tasks) | Intent recall/precision | Is each gold intent expressed by the simulator at the corresponding position (allowing a small position window); how many non-no_op messages fall within some gold intent |
 | Single-task coverage (Axis A) | Action-type recall/precision; timing alignment | — |
 | Single-task coverage (Axis A) | Matching method | A fixed strong model, validated by spot-checking against human labels |
 
@@ -738,7 +738,7 @@ Pre-defined meaning of "a small local model is sufficient": parse success rate (
 | Rule | Content |
 |---|---|
 | Data use | All tuning uses only train/dev: the S1 example bank comes from train and the S2 calibration from dev, with no overlap |
-| The 48 overlapping tasks | Not used for tuning decisions; in Phase 2 only monitor Axis A on live-dev, and run live-test once after freezing (§2.7) |
+| The 45 overlapping tasks | Not used for tuning decisions; in Phase 2 only monitor Axis A on live-dev, and run live-test once after freezing (§2.7) |
 | Process | Change one knob at a time; write a manifest and changelog entry each time |
 | Escalation and choice | L1 escalates per the §3.4 rules; L2 is chosen per the §3.5 decision gate |
 | Reporting | Every stage reports the baselines and the real-vs-real floor |
@@ -790,7 +790,7 @@ flowchart LR
 
 | Item | Content |
 |---|---|
-| Task split | Split the 48 overlapping tasks into **live-dev** and **live-test** (split by task, fixed in advance; replay and live share the same split) |
+| Task split | Split the 45 overlapping tasks into **live-dev** and **live-test** (split by task, fixed in advance; replay and live share the same split) |
 | Purpose of the split | live-dev: usable for monitoring from Phase 2 on (no selections made from it), and the only data for dynamic-issue adjustment in live (§4.4); live-test: run once after freezing |
 | Agents | At least two agents, one of which is **not in the training data's agent list**, to test generalization to new agents; k repetitions per task |
 | Comparison | Also run SWE-Together's original simulator |

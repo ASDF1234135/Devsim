@@ -25,4 +25,5 @@ python $S/splits_baselines.py
 python $S/example_bank.py
 python $S/swt_gold.py
 python $S/disc_floor.py
+python $S/freeze.py --check   # fails if this build differs from the frozen version (§2.7)
 echo "stage1 data steps done"

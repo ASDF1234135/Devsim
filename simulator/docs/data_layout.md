@@ -16,7 +16,12 @@ The whole folder is gitignored. It holds gated SWE-chat data: keep it private.
 | `logs/` | `llm_baselines_calls.jsonl`, `d3_calls.jsonl` | model baselines | One run per file; may contain user text |
 
 Order of the data steps: `fetch → slim → build_turns → map_swt → splits_baselines → example_bank → swt_gold → disc_floor`
-(`simulator/hpc/stage1_data.sh`). `push_results.py` uploads `splits/`, `reports/`, `cards/`, `swt/` and the two
+(`simulator/hpc/stage1_data.sh`).
+
+**Frozen versions (§2.7):** `freeze.py` records content hashes and counts of the checkpoints, session splits, task
+mapping and live split in `simulator/docs/turn_db_versions.json` (in git; no data). `freeze.py --check` ends the
+data job and starts the model jobs, so cards and baselines only run on the frozen build. To change the turn
+database on purpose, rebuild and run `freeze.py` to record the next version; everything downstream must be rerun. `push_results.py` uploads `splits/`, `reports/`, `cards/`, `swt/` and the two
 `processed/` example-bank files, to a private repo only.
 
 **Older layout:** run `python simulator/src/data/migrate_data.py`. It only moves files and never overwrites; the
