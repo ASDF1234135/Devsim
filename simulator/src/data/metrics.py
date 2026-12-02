@@ -8,7 +8,7 @@ shortcut: no developer-level bootstrap intervals on model scores yet; add them b
 import numpy as np, pandas as pd
 from sklearn.metrics import f1_score
 
-LABELS = ["no_op", "short_reply", "external_setting", "new_requirement", "ask_question", "debug"]
+LABELS = ["completed", "short_reply", "external_setting", "new_requirement", "ask_question", "debug"]
 K = len(LABELS)
 GAPS = ("forward_kl", "backward_kl", "js", "tv")
 
@@ -118,13 +118,13 @@ def table(report):
 
 
 if __name__ == "__main__":
-    types, y = ["a", "a", "b"], ["no_op", "debug", "ask_question"]
+    types, y = ["a", "a", "b"], ["completed", "debug", "ask_question"]
     w = {"a": 0.5, "b": 0.5}
     perfect = score(types, y, np.eye(K)[[LABELS.index(v) for v in y]], w)
     assert perfect["logloss"] < 1e-5 and perfect["brier"] == 0 and perfect["accuracy"] == 1 and abs(perfect["js"]) < 1e-12
     uniform = score(types, y, np.full((3, K), 1 / K), w)
     assert abs(uniform["logloss"] - np.log(K)) < 1e-9 and abs(uniform["brier"] - (K - 1) / K) < 1e-9
-    hard = score(types, y, ["no_op", "parse_failed", "ask_question"], w)
+    hard = score(types, y, ["completed", "parse_failed", "ask_question"], w)
     assert hard["logloss"] is None and hard["unreadable"] == 1 and abs(hard["accuracy"] - 2 / 3) < 1e-9
     # Appendix E worked example (3 categories, unsmoothed): forward .105, backward .092, JS .024, TV .20
     p, q = np.array([.6, .3, .1]), np.array([.8, .15, .05]); m = (p + q) / 2
@@ -133,7 +133,7 @@ if __name__ == "__main__":
     assert np.allclose(big, [kl(p, q), kl(q, p), (kl(p, m) + kl(q, m)) / 2, .2], atol=1e-6)
     assert np.allclose(big, [.1046, .0915, .0242, .2], atol=1e-4)
     pool = pd.DataFrame({"comp": np.repeat(range(20), 50), "agent_turn_type": "a",
-                         "behaviour": np.tile(["no_op", "debug"], 500)})
+                         "behaviour": np.tile(["completed", "debug"], 500)})
     f_full, f_small = floor(pool, {"a": 1.0}), floor(pool, {"a": 1.0}, {"a": 10})
     assert f_full["js"]["mean"] < 1e-9 < f_small["js"]["mean"]
     print("ok")

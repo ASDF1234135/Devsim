@@ -47,7 +47,7 @@ A checkpoint is placed at the end of every agent turn; the real action is "the n
 
 No tagger and no K/D/I/C coding in v1 (see Extensions). Stage 2 and 3 compare behaviour distributions only.
 
-- **Labels**: `no_op`, `short_reply`, `external_setting`, `new_requirement`, `ask_question`, `debug`. `no_op` is mechanical; the other five group SWE-chat's own `prompt_intent` labels (other→short_reply; git/test/connect→external_setting; refactor/create new code→new_requirement; understand→ask_question; debug→debug). Missing labels are `unlabeled`, never guessed.
+- **Labels**: `completed`, `short_reply`, `external_setting`, `new_requirement`, `ask_question`, `debug`. `completed` (session ends, no message) is mechanical; the other five group SWE-chat's own `prompt_intent` labels (other→short_reply; git/test/connect→external_setting; refactor/create new code→new_requirement; understand→ask_question; debug→debug). Missing labels are `unlabeled`, never guessed.
 - **Simulator side**: L1 chooses the label directly.
 - **Cleaning**: harness-written rows (interrupts, slash commands, image-only rows, automated review sessions) are removed.
 - **Limits**: dataset labels are LLM-made and unverified; the simulator's label is self-declared; no annotator agreement.

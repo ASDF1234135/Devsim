@@ -2,7 +2,8 @@
 
 Segmentation: a segment is everything the agent did after user prompt k (or session start) up to the next
 user_prompt. The checkpoint sits at the segment end; real_action = the next user prompt, or no_op when the
-session ends. shortcut: no mid-segment checkpoints, so silence only appears at session end; upgrade when
+session ends (behaviour "completed"). A session that opens with a prompt gets a session_start checkpoint
+with empty prefix and agent response, whose real_message is that first prompt. shortcut: no mid-segment checkpoints, so silence only appears at session end; upgrade when
 queue-op/idle-gap based turn ends are needed for the silence rate.
 """
 import json, re
@@ -57,9 +58,6 @@ def session_checkpoints(g):
         lo = pos[bounds[k]] + 1 if bounds[k] is not None else 0
         hi = pos[bounds[k + 1]] if bounds[k + 1] is not None else len(g)
         seg = g.iloc[lo:hi]
-        if bounds[k] is None and seg.empty:  # session opens with a prompt: no checkpoint, but keep the prompt
-            if bounds[k + 1] is not None: hist.append(g.loc[bounds[k + 1], "content"] or "")
-            continue
         asst = seg[seg.turn_type == "assistant_response"]
         last_resp = (asst.content.iloc[-1] or "") if len(asst) else ""
         tools = seg[seg.turn_type == "tool_use"]
@@ -90,10 +88,10 @@ def session_checkpoints(g):
             "tools_used": json.dumps(tools.tool_name.value_counts().to_dict()),
             "files_touched": json.dumps(sorted(set(tools.file_path.dropna()))[:20]),
             "first_write_seen": edits_seen > 0,
-            **f, "agent_turn_type": turn_type(f),
+            **f, "agent_turn_type": "session_start" if bounds[k] is None and seg.empty else turn_type(f),
             "real_action": "no_op" if nxt is None else "message",
             "real_message": None if nxt is None else nxt.content,
-            "behaviour": "no_op" if nxt is None else INTENT_TO_BEHAVIOUR.get(nxt.prompt_intent, "unlabeled"),
+            "behaviour": "completed" if nxt is None else INTENT_TO_BEHAVIOUR.get(nxt.prompt_intent, "unlabeled"),
             "prompt_intent": None if nxt is None else nxt.prompt_intent,
             "prompt_pushback": None if nxt is None else nxt.prompt_pushback,
             "agent_turn_s": (t_end - t_start).total_seconds() if pd.notna(t_end) and pd.notna(t_start) else None,
@@ -113,14 +111,16 @@ if __name__ == "__main__":
             "tool_name": None, "file_path": None, "command": None, "input_chars": 0, "queue_op_subtype": None,
             "prompt_pushback": None, "prompt_intent": None, "timestamp": pd.NaT} for i, (k, t) in enumerate(kinds)]))
     one = _check([("user_prompt", "p1"), ("assistant_response", "a1")])
-    assert len(one) == 1 and one[0]["first_prompt"] == "p1" and one[0]["real_action"] == "no_op"
+    start, end = one  # session start: nothing seen yet, the first prompt is what is predicted
+    assert start["agent_turn_type"] == "session_start" and start["prefix_user"] == "[]" and start["agent_response"] == ""
+    assert start["first_prompt"] == "" and start["real_message"] == "p1" and start["behaviour"] == "unlabeled"
+    assert end["first_prompt"] == "p1" and end["real_action"] == "no_op" and end["behaviour"] == "completed"
     two = _check([("user_prompt", "p1"), ("assistant_response", "a1"), ("user_prompt", "p2")])
-    assert two[0]["behaviour"] == "unlabeled" and one[0]["behaviour"] == "no_op"
-    assert two[0]["first_prompt"] == "p1" and two[0]["real_message"] == "p2" and "p2" not in two[0]["prefix_user"]
+    assert two[1]["first_prompt"] == "p1" and two[1]["real_message"] == "p2" and json.loads(two[1]["prefix_user"]) == ["p1"]
     multi = _check([("user_prompt", "p1"), ("assistant_response", "a1?"), ("tool_use", None), ("assistant_response", "x" * 9000)])
-    assert multi[0]["agent_response"] == "a1?\n\n" + "x" * 9000 and not multi[0]["ends_with_question"]
+    assert multi[1]["agent_response"] == "a1?\n\n" + "x" * 9000 and not multi[1]["ends_with_question"]
     pre = _check([("assistant_response", "a0"), ("user_prompt", "p1")])
-    assert pre[0]["first_prompt"] == "" and pre[1]["first_prompt"] == "p1"
+    assert len(pre) == 2 and pre[0]["agent_turn_type"] != "session_start" and pre[0]["first_prompt"] == "" and pre[1]["first_prompt"] == "p1"
     c = pd.read_parquet(D / "interim/conv_slim.parquet")
     out = []
     for sid, g in c.groupby("session_id", sort=False):

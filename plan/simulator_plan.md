@@ -394,7 +394,7 @@ v1 has **no tagger and no K/D/I/C coding** (moved to §6 Follow-Up Extensions). 
 
 | Item | Content |
 |---|---|
-| Label set | `no_op`, `short_reply`, `external_setting`, `new_requirement`, `ask_question`, `debug` |
+| Label set | `completed`, `short_reply`, `external_setting`, `new_requirement`, `ask_question`, `debug` |
 | Source for real users | `no_op` is mechanical (no user message); the other five group SWE-chat's own `prompt_intent` labels (other→short_reply; git/test/connect→external_setting; refactor/create new code→new_requirement; understand→ask_question; debug→debug) |
 | Unlabeled messages | Rows without a dataset label are marked `unlabeled`, reported separately, never guessed |
 | Source for the simulator | L1 chooses the label directly (`action_probs` is over this set) |
