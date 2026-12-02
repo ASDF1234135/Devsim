@@ -37,7 +37,7 @@ AGENT_ROWS = {"tool_result", "assistant_response", "assistant_thinking", "tool_u
 
 
 def is_interrupt(text):
-    t = (text or "").strip()
+    t = text.strip() if isinstance(text, str) else ""  # content can be None or NaN on non-text rows
     return t in INTERRUPTS or bool(ABORTED.match(t))
 
 
