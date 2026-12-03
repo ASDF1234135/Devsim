@@ -1,0 +1,42 @@
+[
+ {
+  "version": 1,
+  "date": "2026-12-03",
+  "code_commit": "90742bd6040ece2abaa60ddf1442692199481ce2",
+  "data_revisions": {
+   "swe_together": "2c0058153262a333ed1a203a8352d070361e1b30",
+   "swe_chat": "202b071f18e03c79df5a7287565ce2ebc5ee7756"
+  },
+  "hashes": {
+   "checkpoints": "b575537cda325161e11049d2061e928bcc53571fcbec72c1c9557e34b7bac239",
+   "session_splits": "2c0731331d24a9298b549def89047204262a2ab4a07ccae1fb2fad9e6877eca7",
+   "swt_mapping": "e06bf223fa6e9acefc83f37843682aa4fea9ed0d6d7d219a5cd10293e00039b6",
+   "live_split": "c932dfe84133baa0aa5ae87562fb30a7d56d692dea84e4fe7cb79847177b7a3c"
+  },
+  "counts": {
+   "sessions": {
+    "train": 10873,
+    "dev": 3644,
+    "test": 3404,
+    "swt_overlap": 47
+   },
+   "checkpoints": {
+    "train": 113318,
+    "dev": 24283,
+    "test": 24282,
+    "swt_overlap": 892
+   },
+   "scored_checkpoints": {
+    "train": 101401,
+    "test": 21074,
+    "dev": 20651,
+    "swt_overlap": 845
+   },
+   "swt_tasks_mapped": 45,
+   "live_split": {
+    "live-test": 23,
+    "live-dev": 22
+   }
+  }
+ }
+]
