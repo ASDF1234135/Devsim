@@ -18,7 +18,7 @@ CP_COLS = ["checkpoint_id", "split", "agent_turn_type", "real_action", "behaviou
 def digest(df, cols):
     """Hash of the rows' text, independent of row order and file format."""
     # missing values are None or NaN depending on the pandas version: hash both as ""
-    text = df[cols].astype(object).where(df[cols].notna(), "").astype(str).sort_values(cols).to_csv(index=False, header=True)
+    text = df[cols].astype(object).where(df[cols].notna(), "").astype(str).sort_values(cols).to_csv(index=False, header=True, lineterminator="\n")  # default is the OS's: \r\n on Windows
     return hashlib.sha256(text.encode()).hexdigest()
 
 
