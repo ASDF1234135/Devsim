@@ -30,11 +30,11 @@ flowchart LR
 |---|---|---|
 | **SWE-chat** | About 6,000 real sessions of users working with coding agents (Hugging Face `SALT-NLP/SWE-chat`, odc-by, still growing, so pin a version) | Example banks, calibration and (if needed) fine-tuning; the real distribution for Axis B; replay mode |
 | **SWE-Together** | 109 tasks with Docker environments and grading (Apache-2.0) | Axis A and live validation |
-| **The 45 tasks present in both** | Have both an environment and the full original session | Main data for Axis A; **never used for training or tuning decisions** |
+| **The 45 tasks present in both** (only 45 confirmed) | Have both an environment and the full original session | Main data for Axis A; **never used for training or tuning decisions** |
 
 ### 1.2 Build the Turn Dataset
 
-A checkpoint is placed at the end of every agent turn; the real action is "the next user message" or "silence (no_op)". A turn is one agent response plus the user action after it; the opening user message is only in the prefix and `first_prompt`. The last turn is kept with `is_last = true` (`completed`) but not scored. Exact interruption markers are folded into the next user action as `interrupted` (true after agent output, false after the user's own prompt).
+A checkpoint is placed at the end of every agent turn; the real action is "the next user message" or "silence (no_op)". A turn is one agent response plus the user action after it; the opening user message is only in the prefix and `first_prompt`. The last turn is kept with `is_last = true` (`completed`) but not scored, and left out of the few-shot banks and fine-tuning data; silence mid-session cannot be observed, so `no_op` happens only there (the 451 sessions with no user prompt included). Exact interruption markers are folded into the next user action as `interrupted` (true after agent output, false after the user's own prompt).
 
 | Item | Content |
 |---|---|
@@ -49,7 +49,7 @@ No tagger and no K/D/I/C coding in v1 (see Extensions). Stage 2 and 3 compare be
 
 - **Labels**: `completed`, `short_reply`, `external_setting`, `new_requirement`, `ask_question`, `debug`. `completed` (session ends, no message) is mechanical; the other five group SWE-chat's own `prompt_intent` labels (other→short_reply; git/test/connect→external_setting; refactor/create new code→new_requirement; understand→ask_question; debug→debug). Missing labels are `unlabeled`, never guessed. The labels say what the message asks for, not whether the user pushed back.
 - **Simulator side**: L1 chooses the label directly.
-- **Cleaning**: harness-written rows (interrupts, slash commands, image-only rows, automated review sessions) are removed.
+- **Cleaning**: harness-written rows (interrupts, slash commands, image-only rows, automated review sessions) are removed. Slash-command rows go whole, even with typed text; interruptions survive only as the `interrupted` flag. Losing pushback is accepted for v1 (`prompt_pushback` kept for diagnostics).
 - **Limits**: dataset labels are LLM-made and unverified; the simulator's label is self-declared; no annotator agreement.
 
 
@@ -74,9 +74,9 @@ flowchart TB
   SPL --> TR["train: example banks, (if fine-tuning) training"]
   SPL --> DV["dev: calibration, choosing shot count, early stopping"]
   SPL --> TS["test: run once after freezing"]
-  EX --> T48["The 45 overlapping tasks"]
-  T48 --> LD["live-dev: monitoring, and the only place to adjust in live"]
-  T48 --> LT["live-test: run once after freezing"]
+  EX --> T45["The 45 overlapping tasks"]
+  T45 --> LD["live-dev: monitoring, and the only place to adjust in live"]
+  T45 --> LT["live-test: run once after freezing"]
 ```
 
 - All tuning uses train and dev only; the split is frozen and versioned at the end of Phase 1.
@@ -100,6 +100,8 @@ The floor is a reference for interpretation ("how close is close enough"), not a
 | Agent turn duration | Taken directly from SWE-chat timestamps (the actual run time in live), never estimated |
 | Simulator-side reply and typing time | A pure function from events to seconds, calibrated on real user latency with median and trimmed handling; the simulator's own wall-clock is not used |
 | Retrieving evidence, reviewing a patch | Cannot be observed in transcripts; left to a later human pilot |
+
+**Stage 1 pass thresholds (set 2026-12-07)**: unlabeled under 2% of scored rows per split (dataset labels not hand-checked); no developer or repo shared between splits; at least 300 scored rows per turn type in dev and test, else merge or mark; `interrupted` right in at least 27 of 30 hand-checked rows; at least 90% of goal cards pass the leakage audit and at most 10% of 25 hand-checked cards have a wrong-holder or leaked fact; no names, keys or private paths in 100 hand-checked example-bank messages; 45 tasks mapped and at least 90% of about 50 hand-checked gold intents correct; baselines with developer-level intervals and a length-matched discriminator floor; at least 3 tasks reproduced end to end.
 
 ---
 
@@ -146,7 +148,7 @@ Compare checkpoint by checkpoint on real SWE-chat sessions (teacher-forced): the
 - Behaviour rates are not direct tuning targets beyond the L1 ladder.
 - All tuning uses train and dev only, one knob at a time, with a manifest recorded; the 45 overlapping tasks are not used for tuning, and Axis A numbers are only monitored on live-dev at this stage.
 
-**Conditions to enter live (numeric thresholds set in advance)**: the action layer beats the empirical-frequency baseline; the distribution gap within each turn type is close to the real-vs-real floor; the L2 discriminator accuracy is close to the floor, with leakage and diversity on target; leakage and parse-failure rates are below thresholds; turn types without real data are marked "no calibration data".
+**Conditions to enter live (numeric thresholds set in advance)**: the action layer beats the empirical-frequency baseline; the distribution gap within each turn type is close to the real-vs-real floor; the L2 discriminator accuracy is close to the floor, with leakage and diversity on target; leakage and parse-failure rates are below thresholds; turn types without real data are marked "no calibration data". Thresholds (set 2026-12-07): lower dev log loss and Brier than label frequencies by turn type, with the developer-level 95% interval of the difference excluding zero; JS gap in every turn type at most the upper end of the floor's 95% range (about 0.028 at 500 rows); length-matched discriminator accuracy no higher than the length-matched developer-vs-developer floor; leakage 0 and parse failures at most 1%.
 
 ---
 
@@ -245,7 +247,7 @@ The floor D_floor comes from repeated developer half-splits; both sides must hav
 
 - Whether d3 works on NVIDIA GPUs (officially tested only on AMD), and whether d3 few-shot and fine-tuning are feasible.
 - GPU models and counts (A100 at 40 or 80 GB, H200, and whether they share a machine).
-- The mapping between the 45 SWE-Together tasks and SWE-chat sessions, and details of SWE-Together's scoring script (matcher, position window, weights).
+- Details of SWE-Together's scoring script (matcher, position window, weights).
 - Whether SWE-Together's harness can be pointed at our own simulator endpoint (LiteLLM).
 
 ---

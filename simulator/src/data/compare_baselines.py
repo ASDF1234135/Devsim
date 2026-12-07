@@ -64,6 +64,13 @@ def main():
         if "results" in r:
             print(f"\n== {name}  n={r['n']}  floor js at same n: {r['floor_at_same_n']['js']['mean']:.4f} "
                   f"{[round(x, 4) for x in r['floor_at_same_n']['js']['ci95']]}\n{table(r)}")
+            iv = r["intervals"]
+            print(f"developer-level 95% intervals of (method - empirical_by_turn_type), {iv['groups']} groups, B={iv['B']}:")
+            for name, ms in iv["by_method"].items():
+                d = {m: v["diff_vs_empirical_by_turn_type"] for m, v in ms.items() if "diff_vs_empirical_by_turn_type" in v}
+                if d:
+                    print(f"  {name:24s}", "  ".join(f"{m} [{x['ci95'][0]:+.4f}, {x['ci95'][1]:+.4f}]{'*' if x['excludes_zero'] else ''}"
+                                                    for m, x in d.items()))
 
 
 if __name__ == "__main__":

@@ -22,9 +22,9 @@ stats = [{"behaviour": k[0], "agent_turn_type": k[1], "n": int(((m.behaviour == 
 (D / "processed/length_stats_train.json").write_text(json.dumps(stats, indent=1))
 
 n0 = len(b)
-quiet = b[b.real_action == "no_op"]
-quiet = quiet.sample(min(len(quiet), 20000), random_state=0)
-b = pd.concat([quiet, b[b.real_action == "message"].drop_duplicates("real_message")])
+# last turns (`completed`, the only no_op rows) never go into few-shot or fine-tuning data (plan §2.3)
+b = b[~b.is_last & (b.real_action == "message")].drop_duplicates("real_message")
+assert (b.behaviour != "completed").all()
 b.drop(columns=["user_id", "repo_id", "comp"]).to_parquet(D / "processed/example_bank_train.parquet", index=False)
 assert set(b.split) == {"train"}
 print(n0, "->", len(b), "rows;", b.behaviour.value_counts().to_dict())

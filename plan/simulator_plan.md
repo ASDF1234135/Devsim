@@ -51,11 +51,11 @@ flowchart TB
   SPL --> TR["train<br/>example banks, (if fine-tuning) training"]
   SPL --> DV["dev<br/>calibration, choosing shot count, early stopping"]
   SPL --> TS["test<br/>run once after freezing"]
-  SW["SWE-Together<br/>109 tasks"] --> T48["The 45 overlapping tasks"]
-  EX --> T48
-  T48 --> LD["live-dev<br/>the only place to adjust in live"]
-  T48 --> LT["live-test<br/>run once after freezing"]
-  T48 -. "Axis A: coverage" .-> RA["replay and live evaluation"]
+  SW["SWE-Together<br/>109 tasks"] --> T45["The 45 overlapping tasks"]
+  EX --> T45
+  T45 --> LD["live-dev<br/>the only place to adjust in live"]
+  T45 --> LT["live-test<br/>run once after freezing"]
+  T45 -. "Axis A: coverage" .-> RA["replay and live evaluation"]
   TS -. "Axis B: real distribution" .-> RA
   LT -.-> RA
 ```
@@ -406,6 +406,7 @@ v1 has **no tagger and no K/D/I/C coding** (moved to §6 Follow-Up Extensions). 
 | Item | Content |
 |---|---|
 | Checkpoint definition | One checkpoint after each agent turn; the real action is "the next user message" or "silence (no_op)". **Silent checkpoints must be included**, otherwise the simulator's tendency to talk too much cannot be measured. A turn is one agent response plus the user action after it; the opening user message gets no checkpoint and is only in the prefix and `first_prompt`. The last turn of a session is kept with `is_last = true` (label `completed`) and left out of behaviour scoring. The interruption markers (`[Request interrupted by user]`, `[Request interrupted by user for tool use]`, a whole `<turn_aborted>` block; exact whole-row matches) are not turns: they set `interrupted` on the next user action, true when the marker follows agent output and false when it follows a user prompt or queue operation |
+| Phase 1 decisions (2026-12-07) | (1) `completed` (`no_op`) is a session's last agent response, with no user message after it. Silence in mid-session cannot be observed (every other turn ends at a user action), so `no_op` occurs only at `is_last`. These rows are left out of behaviour scoring, the few-shot example banks and fine-tuning data; only the no-reply baselines use them. (2) The 451 sessions with no user prompt each give one such last turn and are handled the same way. (3) Slash-command rows are removed whole, including any text typed with them; only the interruption markers are kept, as the `interrupted` flag. (4) The labels do not capture pushback; accepted for v1. The `prompt_pushback` column stays in the checkpoints for diagnostics only |
 | Turn boundaries | Derived from the `user_prompt`, `assistant_response`, `tool_use`, and `tool_result` rows of the `conversations` table |
 | `queue_operation` | Recorded separately (messages typed while the agent is busy) as a baseline for future interruption behavior (§1.8) |
 | Recorded per checkpoint | Prefix (summarized and truncated), agent turn type and features, real action and behaviour label, user latency, and whether a first write has appeared |
@@ -429,9 +430,9 @@ On a new task the simulator must act according to "what the user knows and wants
 
 | Purpose | Content | Source and notes |
 |---|---|---|
-| L1 few-shot example bank (S1) | Real checkpoints: state, real action, behaviour label | From **train**; retrieved by agent turn type and state similarity; labels are the dataset's and are noisy |
+| L1 few-shot example bank (S1) | Real checkpoints: state, real action, behaviour label | From **train**, without `is_last` rows (§2.3); retrieved by agent turn type and state similarity; labels are the dataset's and are noisy |
 | L1 calibration set (S2) | Same, used to fit temperature, per-class bias, and the stacked calibrator | From **dev**, disjoint from the example bank |
-| L1 fine-tuning data (S3, only when escalated) | state + typed questions → real labels | From train; no_op is over-represented, so weight or balance sampling; training uses dataset labels, while dev/test evaluation labels come from a human-verified subset |
+| L1 fine-tuning data (S3, only when escalated) | state + typed questions → real labels | From train, scored rows only (no `is_last` rows, §2.3); weight or balance sampling if labels are uneven; training and dev/test evaluation both use the dataset labels as given, which are not hand-checked (§2.2) |
 | L2 length and style statistics (option 1) | Message length distribution (conditioned on action and agent turn type), style features | From train; only non-no_op checkpoints |
 | L2 few-shot example bank (option 1) | Real messages with state and action | From train; retrieved by action, agent turn type, and similarity; grouped by persona |
 | Persona labels (option 1) | SWE-chat `user_persona` (Expert Nitpicker, Vague Requester, Mind Changer, Other) | LLM-annotated; reliability needs spot checks |
@@ -465,7 +466,7 @@ A small set of types determined mechanically from tool calls and responses, used
 
 | Item | Content |
 |---|---|
-| Mapping table | 45 of SWE-Together's 109 tasks map to SWE-chat sessions: 43 by task id (the id's hex suffix is the session id's prefix, which also finds forked repos) and 2 by the task's verbatim excerpts. The 3 more tasks expected earlier (48) were not found by either route, so 45 is the overlap. A different session that only the excerpts point to (a rerun of the same plan) is also excluded from train/dev/test |
+| Mapping table | **Only 45 overlapping tasks are confirmed** (turn database v1, 2026-12-03). 45 of SWE-Together's 109 tasks map to SWE-chat sessions: 43 by task id (the id's hex suffix is the session id's prefix, which also finds forked repos) and 2 by the task's verbatim excerpts. The 3 more tasks expected earlier (48) were not found by either route, so 45 is the overlap. A different session that only the excerpts point to (a rerun of the same plan) is also excluded from train/dev/test |
 | Gold | For each task, split the original user messages into **atomic intents** and annotate action type, trigger condition, and position; these serve as the gold for Axis A |
 | Not included | Tasks from other sources (DataClaw, Pi-staging, Hyperswitch) have different formats and are not included in the first version |
 
@@ -488,15 +489,17 @@ A small set of types determined mechanically from tool calls and responses, used
 
 ### 2.11 Deliverables and Pass Criteria
 
-| Deliverable | Pass criteria (numeric thresholds set in advance) |
-|---|---|
-| Behaviour labels | Harness-written rows removed; label coverage and unlabeled share reported |
-| Turn database and splits | No developer or repo leakage; the 45 overlapping tasks excluded; sample sizes per agent turn type inventoried |
-| Hidden-state goal cards | Leakage audit passed; spot checks acceptable |
-| Example banks and training data | Label quality quantified; cleaning and anonymization done; example bank comes only from train |
-| SWE-Together task mapping and gold | Mapping table complete; atomic intents spot-checked |
-| Baselines and floor | Baselines and the real-vs-real floor computed |
-| Reproduction check | 3–5 tasks run through the original pipeline |
+Thresholds set on 2026-12-07, before any Stage 2 result. Scored rows are checkpoints with one of the five message labels that are not a session's last turn (§2.3).
+
+| Deliverable | Pass criteria | Threshold |
+|---|---|---|
+| Behaviour labels | Harness-written rows removed; label coverage and unlabeled share reported | Unlabeled under 2% of scored rows in every split. The dataset labels are not hand-checked (§2.2 known limits) |
+| Turn database and splits | No developer or repo leakage; the 45 overlapping tasks excluded; sample sizes per agent turn type inventoried; `interrupted` flag checked | Zero developers or repos shared between splits. At least 300 scored rows per agent turn type in dev and in test; smaller types are merged or marked (§2.6). `interrupted = true` is a real interruption in at least 27 of 30 hand-checked rows |
+| Hidden-state goal cards | Leakage audit passed; spot checks acceptable | At least 90% of cards pass the leakage audit. Hand check of 25 cards plus every audit failure: at most 10% have a fact credited to the wrong holder (such as an agent finding credited to the user) or a leaked later message |
+| Example banks and training data | Cleaning and anonymization done; example bank comes only from train, without `is_last` rows | No names, keys or private paths in 100 hand-checked random example-bank messages |
+| SWE-Together task mapping and gold | Mapping table complete; atomic intents spot-checked | 45 tasks mapped (§2.8). At least 90% of about 50 hand-checked intents (5–8 tasks) are atomic, with the right action type and position |
+| Baselines and floor | Baselines and the real-vs-real floor computed | All baselines scored on the same rows, with developer-level bootstrap intervals; discriminator floor recomputed with length matching |
+| Reproduction check | 3–5 tasks run through the original pipeline | At least 3 tasks run end to end, with scores in the range SWE-Together reports |
 
 ---
 
@@ -585,7 +588,7 @@ Every stage is reported with the same metrics, forming a ladder table that doubl
 |---|---|
 | S1 | Example selection: same agent turn type and similar state; the number of shots k is chosen on dev, bounded by d3's context length. Class mix of the examples: try both natural frequency (preserves the prior; no_op dominates) and class-balanced; balanced sampling pushes predictions away from the true prior and needs S2 to correct it afterwards |
 | S2 | Fit separately per agent turn type; merge types with few samples or mark them "no calibration data". Calibration parameters belong to each backbone and size and are not carried across models. The action eligibility mask (L0) is applied to the output probabilities, which are then renormalized |
-| S3 | Hierarchical questions: ask the behaviour first; ask "which fact to disclose" only when the behaviour makes it relevant. Cross-entropy loss; class weighting or balanced sampling for the no_op excess; stratified sampling by agent turn type; early stopping on dev. Estimate the effect of label noise using the human-verified subset |
+| S3 | Hierarchical questions: ask the behaviour first; ask "which fact to disclose" only when the behaviour makes it relevant. Cross-entropy loss; class weighting or balanced sampling for uneven labels; stratified sampling by agent turn type; early stopping on dev. Label noise cannot be estimated, since no labels are hand-checked (§2.2) |
 | Size | Start from d3-mini and compare upward or downward to find the "smallest sufficient size" |
 
 ### 3.5 L2: Two Options (Pending Decision)
@@ -747,14 +750,14 @@ Pre-defined meaning of "a small local model is sufficient": parse success rate (
 
 ### 3.9 Conditions to Enter Phase 3 (Numeric Thresholds Set in Advance)
 
-| Condition | Notes |
-|---|---|
-| Action layer beats the empirical-frequency baseline | Log loss and Brier; confidence interval excludes zero |
-| Distribution gap within each agent turn type is close to the real-vs-real floor | Tolerated gap set in advance |
-| L2: independent-discriminator accuracy close to the floor, and consistency, leakage, and diversity pass | Do not look at the discriminator alone |
-| Leakage rate and parse-failure rate are below threshold | Leakage target is zero |
-| Mark which agent turn types have "no calibration data" | Do not force a realism claim |
-| Produce `v1-candidate` | With the example-bank version, calibration artifacts, (if any) model weights, and manifest |
+| Condition | Notes | Threshold (set 2026-12-07) |
+|---|---|---|
+| Action layer beats the empirical-frequency baseline | Log loss and Brier; confidence interval excludes zero | Lower log loss and Brier than label frequencies by turn type on all scored dev rows; the developer-level 95% bootstrap interval of the difference excludes zero |
+| Distribution gap within each agent turn type is close to the real-vs-real floor | Tolerated gap set in advance | JS gap in every turn type at most the upper end of the floor's 95% range at the same sample size (about 0.028 at 500 rows) |
+| L2: independent-discriminator accuracy close to the floor, and consistency, leakage, and diversity pass | Do not look at the discriminator alone | Length-matched real-vs-simulated accuracy no higher than the length-matched developer-vs-developer floor (0.89 before length matching) |
+| Leakage rate and parse-failure rate are below threshold | Leakage target is zero | Leakage 0; parse failures at most 1% |
+| Mark which agent turn types have "no calibration data" | Do not force a realism claim | — |
+| Produce `v1-candidate` | With the example-bank version, calibration artifacts, (if any) model weights, and manifest | — |
 
 ---
 
@@ -879,7 +882,7 @@ Recommended first step is a "minimal end-to-end version": about 20 checkpoints a
 | 2 | L2 option 1 or option 2 (LoRA) | Per the §3.5 decision gate | §3.5 |
 | 3 | GPU | We have A100 and H200; whether the A100s are 40 or 80 GB, how many of each, and whether they share a machine is not yet confirmed | Appendix D |
 | 4 | Sessions per agent in SWE-chat | Unknown; determines whether leave-one-agent-out is feasible | §2.7 |
-| 5 | Mapping between SWE-Together tasks and SWE-chat sessions | Not yet verified | §2.8 |
+| 5 | Mapping between SWE-Together tasks and SWE-chat sessions | Resolved: 45 tasks confirmed; the 3 more expected earlier were not found | §2.8 |
 | 6 | SWE-Together integration details | The simulator interface has been read (§1.4); still to confirm: how the harness injects messages into the agent (the caller `UserEnabledClaudeCode` is not in that file) and whether model calls can point at our own endpoint (via LiteLLM; needs testing) | §4.1 |
 | 7 | opencode hooks | Whether it provides pre-write or permission-request hooks | §4.1 |
 | 8 | Harness capabilities needed for interruption | Whether the harness can inject messages and cancel the agent mid-work is unverified; the fields of `queue_operation` and any hard-interrupt marker must be confirmed in the data | §1.8 |

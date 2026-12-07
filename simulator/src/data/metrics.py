@@ -3,7 +3,7 @@ measured the same way.
 
 Distribution gaps are computed within each agent turn type, in nats, with Laplace smoothing alpha = 1/|A|,
 then summed with fixed weights (the test split's turn-type shares).
-shortcut: no developer-level bootstrap intervals on model scores yet; add them before comparing stages (§3.4).
+Intervals resample whole developer/repo groups (`comp`), because rows from one developer are correlated (§3.9).
 """
 import numpy as np, pandas as pd
 from sklearn.metrics import f1_score
@@ -13,6 +13,7 @@ K = len(LABELS)
 # what models are asked: scored rows are never a session's last turn, so never `completed` (its probability is 0)
 MESSAGE_LABELS = LABELS[1:]
 GAPS = ("forward_kl", "backward_kl", "js", "tv")
+INTERVAL_METRICS = ("accuracy", "logloss", "brier", "js")
 
 
 def labelled(rows):
@@ -95,9 +96,38 @@ def floor(pool, weights, n_by_type=None, repeats=100, seed=0):
                 "ci95": [float(np.percentile([r[g] for r in runs], q)) for q in (2.5, 97.5)]} for g in GAPS}
 
 
-def evaluate(cp, rows, models):
+def intervals(rows, preds, weights, ref="empirical_by_turn_type", B=1000, seed=0):
+    """Developer-level bootstrap: resample `comp` groups with replacement, rescore every method, and record each
+    score and its difference from `ref` (method minus ref; negative = better for log loss, Brier and gaps)."""
+    groups = list(rows.groupby("comp", sort=False).indices.values())
+    types, truth = rows.agent_turn_type.to_numpy(), rows.behaviour.to_numpy()
+    rng = np.random.default_rng(seed)
+    draws = {name: {m: [] for m in INTERVAL_METRICS} for name in preds}
+    for _ in range(B):
+        idx = np.concatenate([groups[g] for g in rng.integers(0, len(groups), len(groups))])
+        s = {name: score(types[idx], truth[idx], np.asarray(p)[idx], weights) for name, p in preds.items()}
+        for name in preds:
+            for m in INTERVAL_METRICS:
+                draws[name][m].append((s[name][m], s[ref][m]))
+    ci = lambda v: [float(np.percentile(v, 2.5)), float(np.percentile(v, 97.5))]
+    out = {}
+    for name, ms in draws.items():
+        out[name] = {}
+        for m, pairs in ms.items():
+            if pairs[0][0] is None:  # hard labels have no log loss or Brier
+                continue
+            v, r = np.array(pairs, float).T
+            out[name][m] = {"ci95": ci(v)}
+            if name != ref and pairs[0][1] is not None:
+                d = ci(v - r)
+                out[name][m]["diff_vs_" + ref] = {"ci95": d, "excludes_zero": bool(d[0] > 0 or d[1] < 0)}
+    return {"unit": "comp (developer/repo group)", "groups": len(groups), "B": B, "by_method": out}
+
+
+def evaluate(cp, rows, models, B=1000):
     """Score the frequency baselines and any model predictions on the same labelled dev rows.
-    cp needs split, comp, agent_turn_type, behaviour; models maps name -> predictions aligned with rows."""
+    cp needs split, comp, agent_turn_type, behaviour; models maps name -> predictions aligned with rows.
+    B = 0 skips the developer-level intervals."""
     train = labelled(cp[cp.split == "train"])
     glob = train.behaviour.value_counts(normalize=True).reindex(LABELS, fill_value=0).to_numpy()
     by_type = pd.crosstab(train.agent_turn_type, train.behaviour, normalize="index").reindex(columns=LABELS, fill_value=0)
@@ -111,8 +141,11 @@ def evaluate(cp, rows, models):
     for name, pred in everything.items():
         results[name] = score(rows.agent_turn_type, rows.behaviour, pred, weights)
         results[name]["js_excess_over_floor"] = results[name]["js"] - matched["js"]["mean"]
-    return {"n": len(rows), "units": "distribution gaps in nats, within turn type, test turn-type weights",
-            "floor_at_same_n": matched, "results": results}
+    out = {"n": len(rows), "units": "distribution gaps in nats, within turn type, test turn-type weights",
+           "floor_at_same_n": matched, "results": results}
+    if B:
+        out["intervals"] = intervals(rows.reset_index(drop=True), everything, weights, B=B)
+    return out
 
 
 def table(report):
@@ -139,4 +172,20 @@ if __name__ == "__main__":
                          "behaviour": np.tile(["completed", "debug"], 500), "is_last": False})
     f_full, f_small = floor(pool, {"a": 1.0}), floor(pool, {"a": 1.0}, {"a": 10})
     assert f_full["js"]["mean"] < 1e-9 < f_small["js"]["mean"]
+    # intervals: a copy of the reference differs by exactly 0; a clearly better model's log-loss gap excludes 0;
+    # groups that agree internally give wider intervals than the same rows treated as independent
+    rng = np.random.default_rng(1)
+    rows = pd.DataFrame({"comp": np.repeat(range(40), 25), "agent_turn_type": "a",
+                         "behaviour": np.repeat(rng.choice(LABELS[1:3], 40), 25)})
+    y = np.array([LABELS.index(v) for v in rows.behaviour])
+    base = np.full((len(rows), K), 1 / K)
+    good = np.full((len(rows), K), 0.02); good[np.arange(len(rows)), y] = 0.9
+    iv = intervals(rows, {"ref": base, "copy": base.copy(), "good": good}, {"a": 1.0}, ref="ref", B=200)["by_method"]
+    assert iv["copy"]["logloss"]["diff_vs_ref"]["ci95"] == [0.0, 0.0]
+    assert iv["good"]["logloss"]["diff_vs_ref"]["excludes_zero"] and iv["good"]["logloss"]["diff_vs_ref"]["ci95"][1] < 0
+    hard = intervals(rows, {"ref": base, "h": np.array(rows.behaviour)}, {"a": 1.0}, ref="ref", B=50)["by_method"]["h"]
+    assert "logloss" not in hard and "diff_vs_ref" in hard["js"]
+    width = lambda r: np.subtract(*intervals(r, {"ref": base, "g": good}, {"a": 1.0}, ref="ref", B=200)
+                                  ["by_method"]["ref"]["js"]["ci95"][::-1])
+    assert width(rows) > 2 * width(rows.assign(comp=range(len(rows))))
     print("ok")
