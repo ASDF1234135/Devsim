@@ -450,6 +450,7 @@ A small set of types determined mechanically from tool calls and responses, used
 | Example types | Ends with a question, claims completion, reports an error or is blocked, submits a plan, large edit, ordinary progress |
 | Check | The sample size of each type; merge types with too few samples |
 | Mark | Types with "no calibration data" |
+| Too little data (2026-12-07) | `submits_plan` has 207 scored dev rows and 358 test rows, under the 300 minimum (§2.11), and is marked rather than merged. Its rows stay in the data and in the weighted totals; its own per-type results are reported without a pass/fail verdict (§3.9) |
 
 ### 2.7 Splits
 
@@ -753,8 +754,8 @@ Pre-defined meaning of "a small local model is sufficient": parse success rate (
 | Condition | Notes | Threshold (set 2026-12-07) |
 |---|---|---|
 | Action layer beats the empirical-frequency baseline | Log loss and Brier; confidence interval excludes zero | Lower log loss and Brier than label frequencies by turn type on all scored dev rows; the developer-level 95% bootstrap interval of the difference excludes zero |
-| Distribution gap within each agent turn type is close to the real-vs-real floor | Tolerated gap set in advance | JS gap in every turn type at most the upper end of the floor's 95% range at the same sample size (about 0.028 at 500 rows) |
-| L2: independent-discriminator accuracy close to the floor, and consistency, leakage, and diversity pass | Do not look at the discriminator alone | Length-matched real-vs-simulated accuracy no higher than the length-matched developer-vs-developer floor (0.89 before length matching) |
+| Distribution gap within each agent turn type is close to the real-vs-real floor | Tolerated gap set in advance | JS gap in every turn type (except those marked too little data, §2.6) at most the upper end of the floor's 95% range at the same sample size (about 0.028 at 500 rows) |
+| L2: independent-discriminator accuracy close to the floor, and consistency, leakage, and diversity pass | Do not look at the discriminator alone | Length-matched real-vs-simulated accuracy no higher than the length-matched developer-vs-developer floor (0.885) |
 | Leakage rate and parse-failure rate are below threshold | Leakage target is zero | Leakage 0; parse failures at most 1% |
 | Mark which agent turn types have "no calibration data" | Do not force a realism claim | — |
 | Produce `v1-candidate` | With the example-bank version, calibration artifacts, (if any) model weights, and manifest | — |

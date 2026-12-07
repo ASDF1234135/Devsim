@@ -85,7 +85,9 @@ report = {
     "sessions_per_agent": s.agent.value_counts().to_dict(),
     "baselines_dev_no_op": base, "baselines_dev_behaviour": behaviour, "real_vs_real_floor_full": full_floor,
     "time_model_v0": time_model,
-    "no_calibration_data_types": [t for t, n in labelled(dv).agent_turn_type.value_counts().items() if n < 200],
+    # plan §2.6 / §2.11: under 300 scored rows in dev or in test = marked too little data (submits_plan as of v1)
+    "no_calibration_data_types": [t for t, n in labelled(cp[cp.split.isin(["dev", "test"])])
+                                  .groupby(["agent_turn_type", "split"]).size().groupby(level=0).min().items() if n < 300],
 }
 (D / "reports/stage1_report.json").write_text(json.dumps(report, indent=2, default=str))
 print(json.dumps({k: report[k] for k in ("split_sessions", "split_checkpoints", "no_op_rate_by_split", "baselines_dev_no_op", "real_vs_real_floor_full", "leave_one_agent_out_folds", "behaviour_share_by_split")}, indent=1, default=str))
