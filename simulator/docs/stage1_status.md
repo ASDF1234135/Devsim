@@ -19,7 +19,7 @@ Scored rows are checkpoints with one of the five message labels that are not a s
 | Turn database and splits | No developer or repo shared between splits | None shared; frozen as v1 ([versions](turn_db_versions.json)) | ✅ met |
 | | ≥ 300 scored rows per turn type in dev and test, else merge or mark | `submits_plan` has 207 (dev) and 358 (test): **marked too little data** (§2.6) | ✅ met by marking |
 | | `interrupted = true` right in ≥ 27 of 30 hand-checked rows | Not checked | 🔴 hand check |
-| Goal cards | ≥ 90% pass the leakage audit; ≤ 10% of 25 hand-checked cards (plus every failure) have a wrong-holder or leaked fact | Version-3 pilot: 76 of 100 pass; not hand-checked; full set not generated | 🔴 not met |
+| Goal cards | ≥ 90% pass the leakage audit; ≤ 10% of 25 hand-checked cards (plus every failure) have a wrongly credited or leaked fact | Version-3 pilot: 76 of 100 pass (81 under the version-4 check); version 4 not yet run; not hand-checked; full set not generated | 🔴 not met |
 | Example bank | No names, keys or private paths in 100 hand-checked messages | Not checked; masking is regex only | 🔴 hand check |
 | Task mapping and gold | 45 tasks mapped; ≥ 90% of about 50 hand-checked intents correct | 45 tasks, 312 intents; no trigger-condition field yet | 🟡 field + hand check |
 | Baselines and floor | Same rows for every baseline, developer-level intervals, length-matched discriminator floor | All done | ✅ met |
@@ -100,6 +100,11 @@ not just length.
 76 of 100 pass, under the 90% threshold. The earlier format review found agent findings credited to the user in 9
 of 14 cards. Full train + dev is about 14,600 sessions.
 
+**Version 4 (2026-12-07, not yet run):** no fact holder and no intervention conditions; identifiers (backtick spans,
+paths, file names, code tokens) are exempt from the leak check; the prompt forbids copying wording from later
+messages. Re-checking the version-3 cards' remaining fields with the new check: 81 of 100 pass; what is still caught
+is copied prose. The version-3 files in `data/cards/` must be moved away before `goal_cards.py` will run.
+
 ## Known limitations
 
 1. **Masking is regex only**; names in free text survive. The masking hand check may fail on this.
@@ -111,7 +116,7 @@ of 14 cards. Full train + dev is about 14,600 sessions.
 ## Next steps, in order
 
 1. On the cluster: `git pull`, then rebuild the example bank (`example_bank.py`) so its copy has no last turns.
-2. Review the 24 goal-card audit failures; fix the prompt or retry rules; re-run the pilot until ≥ 90% pass.
+2. Run the version-4 goal-card pilot (50 dev + 50 train); iterate until ≥ 90% pass.
 3. Add the trigger-condition field to the gold intents (`swt_gold.py`).
 4. Hand checks: goal cards, gold intents, masking, `interrupted`.
 5. Generate the full goal-card set.

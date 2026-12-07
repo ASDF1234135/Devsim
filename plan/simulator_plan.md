@@ -126,7 +126,7 @@ flowchart TB
 {
   "checkpoint_id": "sess123#t17",
   "session_id": "sess123", "repo_id": "r9", "user_id": "u4", "agent": "Claude Code",
-  "goal_card": {"objective": "...", "constraints": ["..."], "private_facts": [{"id": "F2", "holder": "privately_retrievable"}], "intervention_conditions": ["..."]},
+  "goal_card": {"objective": "...", "constraints": ["..."], "private_facts": [{"id": "F2", "fact": "..."}]},
   "prefix": "<conversation and tool trajectory up to this point, summarized and truncated>",
   "visibility_profile": "SWT",
   "agent_turn_type": "asks_question",
@@ -418,9 +418,9 @@ On a new task the simulator must act according to "what the user knows and wants
 
 | Item | Content |
 |---|---|
-| Card content | Objective, constraints, facts the user privately knows (with holder and retrieval path), and intervention conditions |
+| Card content | Objective, constraints (from the first message), and facts the user privately knows, including what they would not want the agent to do. Card version 4 (2026-12-07) dropped the fact holder and retrieval path (94% were `in_head`, and retrieval time is out of scope for v1) and the per-session intervention conditions (they restated later user turns); when to step in is one simulator rule for every session: the agent drifts from the objective or goes against a private fact |
 | How it is produced | Reconstructed from the whole session by a **local model** (endpoint and model set in `.env`) (following SWE-Together's session analysis), **forbidding verbatim copying of later user messages** |
-| Leakage audit | Compare n-gram overlap between the card and later messages, with manual spot checks |
+| Leakage audit | No 30-character run of a later user message may appear in any card field (text already in the first message is allowed). Identifiers are exempt: backtick spans, paths, file names and code tokens, since a fact may have to name them. The prompt asks for paraphrase. Manual spot checks |
 | Known risk | The card is produced with hindsight, so the model may learn a "follow the card" shortcut; training-time cards (LLM-reconstructed) differ in distribution from test-time cards (authored fixtures, SWE-Together's session analysis) |
 | Mitigation | Run an ablation with a card vs. history only; state that Axis B conclusions were obtained under the card condition |
 | The 45 SWE-Together tasks | Use their existing session analysis directly; do not rebuild |
@@ -496,7 +496,7 @@ Thresholds set on 2026-12-07, before any Stage 2 result. Scored rows are checkpo
 |---|---|---|
 | Behaviour labels | Harness-written rows removed; label coverage and unlabeled share reported | Unlabeled under 2% of scored rows in every split. The dataset labels are not hand-checked (§2.2 known limits) |
 | Turn database and splits | No developer or repo leakage; the 45 overlapping tasks excluded; sample sizes per agent turn type inventoried; `interrupted` flag checked | Zero developers or repos shared between splits. At least 300 scored rows per agent turn type in dev and in test; smaller types are merged or marked (§2.6). `interrupted = true` is a real interruption in at least 27 of 30 hand-checked rows |
-| Hidden-state goal cards | Leakage audit passed; spot checks acceptable | At least 90% of cards pass the leakage audit. Hand check of 25 cards plus every audit failure: at most 10% have a fact credited to the wrong holder (such as an agent finding credited to the user) or a leaked later message |
+| Hidden-state goal cards | Leakage audit passed; spot checks acceptable | At least 90% of cards pass the leakage audit. Hand check of 25 cards plus every audit failure: at most 10% have a fact wrongly credited to the user (such as an agent finding) or a leaked later message |
 | Example banks and training data | Cleaning and anonymization done; example bank comes only from train, without `is_last` rows | No names, keys or private paths in 100 hand-checked random example-bank messages |
 | SWE-Together task mapping and gold | Mapping table complete; atomic intents spot-checked | 45 tasks mapped (§2.8). At least 90% of about 50 hand-checked intents (5–8 tasks) are atomic, with the right action type and position |
 | Baselines and floor | Baselines and the real-vs-real floor computed | All baselines scored on the same rows, with developer-level bootstrap intervals; discriminator floor recomputed with length matching |
@@ -1001,7 +1001,7 @@ Follows the format on the official recipe page (`criteria`, `noul`). `examples` 
 {
   "model": "vllm-sr/d3-mini",
   "state": {"agent_turn_type": "asks_question", "agent_turn_summary": "...", "recent_user_messages": ["..."],
-            "facts": [{"id": "F2", "status": "undisclosed", "holder": "privately_retrievable"}],
+            "facts": [{"id": "F2", "status": "undisclosed"}],
             "authority": {"may_approve": ["read"], "may_deny": ["delete"]}, "examples": []},
   "questions": {
     "behaviour": {"type": "choice", "instructions": "What is the user most likely to do now?",
