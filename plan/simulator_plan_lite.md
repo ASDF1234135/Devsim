@@ -59,10 +59,10 @@ A goal card is a per-session hidden state (hidden from the agent, visible to the
 
 | Item | Content |
 |---|---|
-| Content | Objective, constraints, facts the user privately knows (including what they would not want the agent to do). Card version 4 dropped the fact holder and the per-session intervention conditions; when to step in is one simulator rule: the agent drifts from the objective or goes against a private fact |
+| Content | Objective, constraints (a later-message one is moved to the facts), facts the user privately knows (including what they would not want the agent to do). Card version 4 dropped the fact holder and the per-session intervention conditions; when to step in is one simulator rule: the agent drifts from the objective or goes against a private fact |
 | SWE-chat | Rebuilt from the whole session by a **local model** (configured in `.env`), with **no verbatim copying of later user messages**; fields and generation method aligned with SWE-Together's session analysis to narrow the train/test card distribution gap |
 | The 45 overlapping tasks | Use SWE-Together's existing session analysis directly; do not rebuild |
-| Leakage audit | No 30-character run of a later user message in any card field; identifiers (backtick spans, paths, file names, code tokens) are exempt; the prompt asks for paraphrase; spot-check by humans |
+| Leakage audit | No 50-character run of a later user message in any card field; identifiers (backtick spans, paths, file names, code tokens) are exempt; the prompt asks for paraphrase; spot-check by humans |
 | Known risk | Cards are written in hindsight, so a model may learn to "follow the card"; hence an ablation of "with card" vs. "history only" |
 
 ### 1.5 Pre-Split the Data
