@@ -468,7 +468,7 @@ A small set of types determined mechanically from tool calls and responses, used
 | Item | Content |
 |---|---|
 | Mapping table | **Only 45 overlapping tasks are confirmed** (turn database v1, 2026-12-03). 45 of SWE-Together's 109 tasks map to SWE-chat sessions: 43 by task id (the id's hex suffix is the session id's prefix, which also finds forked repos) and 2 by the task's verbatim excerpts. The 3 more tasks expected earlier (48) were not found by either route, so 45 is the overlap. A different session that only the excerpts point to (a rerun of the same plan) is also excluded from train/dev/test |
-| Gold | For each task, split the original user messages into **atomic intents** and annotate action type, trigger condition, and position; these serve as the gold for Axis A |
+| Gold | For each task, split the original user messages into **atomic intents** and annotate action type, trigger condition, and position; these serve as the gold for Axis A. SWE-Together supplies the intents, types and positions. The trigger condition is the agent turn type (§2.6) just before the user message that holds the intent's verbatim excerpt (`session_start` for the opening prompt), plus whether the user stopped the agent; it lets live mode check an intent against the situation that prompted it rather than a turn number. 283 of 312 intents get one; the other 29 come from rows our cleaning removed (slash commands, harness notices) |
 | Not included | Tasks from other sources (DataClaw, Pi-staging, Hyperswitch) have different formats and are not included in the first version |
 
 ### 2.9 Baselines and Noise Floor
@@ -495,7 +495,7 @@ Thresholds set on 2026-12-07, before any Stage 2 result. Scored rows are checkpo
 | Deliverable | Pass criteria | Threshold |
 |---|---|---|
 | Behaviour labels | Harness-written rows removed; label coverage and unlabeled share reported | Unlabeled under 2% of scored rows in every split. The dataset labels are not hand-checked (§2.2 known limits) |
-| Turn database and splits | No developer or repo leakage; the 45 overlapping tasks excluded; sample sizes per agent turn type inventoried; `interrupted` flag checked | Zero developers or repos shared between splits. At least 300 scored rows per agent turn type in dev and in test; smaller types are merged or marked (§2.6). `interrupted = true` is a real interruption in at least 27 of 30 hand-checked rows |
+| Turn database and splits | No developer or repo leakage; the 45 overlapping tasks excluded; sample sizes per agent turn type inventoried | Zero developers or repos shared between splits. At least 300 scored rows per agent turn type in dev and in test; smaller types are merged or marked (§2.6). `interrupted` is not hand-checked: it comes from the harness's own exact interruption markers |
 | Hidden-state goal cards | Leakage audit passed; spot checks acceptable | At least 90% of cards pass the leakage audit. Hand check of 25 cards plus every audit failure: at most 10% have a fact wrongly credited to the user (such as an agent finding) or a leaked later message |
 | Example banks and training data | Cleaning and anonymization done; example bank comes only from train, without `is_last` rows | No names, keys or private paths in 100 hand-checked random example-bank messages |
 | SWE-Together task mapping and gold | Mapping table complete; atomic intents spot-checked | 45 tasks mapped (§2.8). At least 90% of about 50 hand-checked intents (5–8 tasks) are atomic, with the right action type and position |

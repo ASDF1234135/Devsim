@@ -7,7 +7,7 @@ result). Numbers come from the files in `simulator/data/` ([layout](data_layout.
 
 **Stage 1 has not passed yet.** The turn database is frozen (v1), the baselines are re-run on the new labels with
 developer-level intervals, and the length-matched discriminator floor is in. What remains: fix and scale the goal
-cards, add a trigger-condition field to the gold, four hand checks, and the reproduction run.
+cards, three hand checks, and the reproduction run.
 
 ## Pass thresholds (§2.11)
 
@@ -18,10 +18,9 @@ Scored rows are checkpoints with one of the five message labels that are not a s
 | Behaviour labels | Unlabeled under 2% of scored rows in every split; labels used as given, not hand-checked | train 1.1%, dev and test about 0% | ✅ met |
 | Turn database and splits | No developer or repo shared between splits | None shared; frozen as v1 ([versions](turn_db_versions.json)) | ✅ met |
 | | ≥ 300 scored rows per turn type in dev and test, else merge or mark | `submits_plan` has 207 (dev) and 358 (test): **marked too little data** (§2.6) | ✅ met by marking |
-| | `interrupted = true` right in ≥ 27 of 30 hand-checked rows | Not checked | 🔴 hand check |
-| Goal cards | ≥ 90% pass the leakage audit; ≤ 10% of 25 hand-checked cards (plus every failure) have a wrongly credited or leaked fact | Version-4 pilot: 80 of 100 pass; its replies re-scored under version-5 rules: 91 of 100. Version 5 not yet run; not hand-checked; full set not generated | 🟡 re-run |
-| Example bank | No names, keys or private paths in 100 hand-checked messages | Not checked; masking is regex only | 🔴 hand check |
-| Task mapping and gold | 45 tasks mapped; ≥ 90% of about 50 hand-checked intents correct | 45 tasks, 312 intents; no trigger-condition field yet | 🟡 field + hand check |
+| Goal cards | ≥ 90% pass the leakage audit; ≤ 10% of 25 hand-checked cards (plus every failure) have a wrongly credited or leaked fact | Version-5 pilot: 91 of 100 pass the audit, but the hand check found a wrong item in 13 of 25 passing cards (unsupported facts, wrong sources). Re-pilot with Qwen3.5-27B | 🔴 not met |
+| Example bank | No names, keys or private paths in 100 hand-checked messages | Round 1: 4 of 100 had a name or handle; four masking patterns added and the bank rebuilt. Round 2 (new 100) pending | 🟡 round 2 |
+| Task mapping and gold | 45 tasks mapped; ≥ 90% of about 50 hand-checked intents correct | Round 1: 46 of 67 intents fully right (50 without the type column, which coverage does not use). Most errors are agent turn types, e.g. "all tests pass" typed as `reports_error` | 🔴 not met |
 | Baselines and floor | Same rows for every baseline, developer-level intervals, length-matched discriminator floor | All done | ✅ met |
 | Reproduction | ≥ 3 SWE-Together tasks run end to end, scores in its reported range | Not started; needs a container runtime and agent API access | 🔴 not started |
 
@@ -105,15 +104,33 @@ of 14 cards. Full train + dev is about 14,600 sessions.
 from later messages. Result: 91 cards made, 80 of 100 pass. No card for 9: 5 put a later requirement in the
 constraints, 3 overflowed the 65,536-token context, 1 returned broken JSON.
 
-**Version 5 (2026-12-08, not yet run):** the leak window is 50 characters (30 flagged common short phrases such as
+**Version 5 (2026-12-08):** the leak window is 50 characters (30 flagged common short phrases such as
 "commit and push"); a constraint the model attributes to a later message is moved to the private facts instead of
 rejecting the card; the context window is 131,072 tokens (one pilot session, about 243k tokens, still will not fit).
-Re-scoring the version-4 replies under these rules: 91 of 100 pass (dev 46, train 45). The version-4 files in
-`data/cards/` must be moved away before `goal_cards.py` will run.
+Pilot: 97 cards made, 91 of 100 pass (dev 46, train 45). Of the 9 failures, 6 still copy a later message after 3
+tries and 3 overflowed, because the job still used a 65,536-token window; rerunning with 131,072 retries only those
+3. 77 of 368 private facts cite the first message, which the prompt forbids; the hand check should look at these.
+
+## Hand checks, round 1 (2026-12-10)
+
+Filled sheets: `data/checks/round1_2026-12-10/`.
+
+- **Goal cards:** 13 of 25 passing cards have at least one wrong item: facts the cited message does not support,
+  questions written as preferences, agent proposals credited to the user, constraints not in the first message. The
+  leak audit cannot see these. The 32 first-message facts were all judged fine. Next: a larger model (Qwen3.5-27B).
+- **Masking:** 4 of 100 failed: a dash-encoded home path (`-Users-alex-`), an Apple signing identity with a full
+  name, a handle inside a home path, a `user@Name-MacBook-Pro` shell prompt. All four patterns are now masked, and a
+  home path keeps only its last two parts. Round 2 uses 100 new messages.
+- **Gold intents:** 14 of 60 judged triggers are wrong, mostly turns where the agent reports success ("all tests
+  pass", "Committed!") typed as `reports_error` or `ordinary_progress`. The cause is our turn-type rules
+  (`build_turns.py`), which every behaviour score is grouped by. 10 intent types (SWE-Together's) and 3 atomic or
+  position errors are SWE-Together's own. 7 triggers could not be judged: 3 slash commands, 1 skill-injected text, 2
+  non-verbatim excerpts, 1 agent turn with tools but no text.
+- **`interrupted`:** not hand-checked; it comes from the harness's own exact markers.
 
 ## Known limitations
 
-1. **Masking is regex only**; names in free text survive. The masking hand check may fail on this.
+1. **Masking is regex only**; a name inside ordinary text still survives.
 2. **Labels are unverified**: SWE-chat's own LLM-made labels, used as given; label noise cannot be estimated.
 3. **`completed` rate differs by split:** dev 15.0%, test 13.2%, train 9.5%.
 4. **755 `unlabeled` messages** remain in the example bank.
@@ -121,8 +138,10 @@ Re-scoring the version-4 replies under these rules: 91 of 100 pass (dev 46, trai
 
 ## Next steps, in order
 
-1. Run the version-5 goal-card pilot (50 dev + 50 train) with `VLLM_MAX_LEN=131072`; confirm ≥ 90% pass.
-2. Add the trigger-condition field to the gold intents (`swt_gold.py`).
-3. Hand checks: goal cards, gold intents, masking, `interrupted`.
-4. Generate the full goal-card set.
-5. Run the 3–5 task SWE-Together reproduction.
+1. Decide the agent turn types (proposal: `asks_question` from an ask tool or a closing "?", plan submissions
+   included; `large_edit`; everything else `ordinary_progress`), then rebuild the turn database as v2.
+2. Round-2 masking check on 100 new messages.
+3. Goal-card pilot with Qwen3.5-27B, then a second card hand check.
+4. Re-check the gold triggers after the turn-type change.
+5. Generate the full goal-card set.
+6. Run the 3–5 task SWE-Together reproduction.
