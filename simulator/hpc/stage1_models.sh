@@ -23,6 +23,7 @@ python simulator/src/data/freeze.py --check   # cards and baselines only on the 
 
 PORT="${VLLM_PORT:-$((8000 + ${SLURM_JOB_ID:-0} % 1000))}"
 export HF_HOME=/home/$USER/mg61_scratch/chunheng/huggingface
+export TRITON_CACHE_DIR=/home/$USER/mg61_scratch/chunheng/triton_cache   # home quota is small; a full home leaves truncated kernels
 export GOAL_CARD_BASE_URL="http://127.0.0.1:$PORT/v1"     # overrides .env
 export GOAL_CARD_API_KEY="local-${SLURM_JOB_ID:-$$}-$RANDOM$RANDOM"  # the node may be shared
 : "${GOAL_CARD_MODEL:?set GOAL_CARD_MODEL in .env to a Hugging Face model id}"
