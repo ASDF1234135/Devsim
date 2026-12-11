@@ -3,6 +3,7 @@
 # Needs stage1_data.sh finished. Submit from the repo root:
 #   sbatch simulator/hpc/stage1_models.sh                 # pilot: 50 cards per split
 #   CARD_LIMIT=0 sbatch simulator/hpc/stage1_models.sh    # all train + dev sessions (resumable)
+#   BASELINE_N=0 sbatch simulator/hpc/stage1_models.sh    # cards only; keeps the existing LLM baseline run
 #SBATCH --job-name=sim-stage1-models
 #SBATCH --gres=gpu:1
 #SBATCH --partition=fit
@@ -42,5 +43,5 @@ S=simulator/src/data
 for split in dev train; do     # test cards are built only after freezing (--final)
   python $S/goal_cards.py --split $split --limit "${CARD_LIMIT:-50}" --workers "${CARD_WORKERS:-16}"
 done
-python $S/llm_baselines.py --n "${BASELINE_N:-500}"
+[ "${BASELINE_N:-500}" = 0 ] || python $S/llm_baselines.py --n "${BASELINE_N:-500}"   # BASELINE_N=0: cards only
 echo "stage1 model steps done"
