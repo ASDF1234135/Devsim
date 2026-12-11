@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np, pandas as pd
 
 D = Path(__file__).resolve().parents[2] / "data"
-norm = lambda s: re.sub(r"\s+", " ", (s or "").lower()).strip()
+norm = lambda s: re.sub(r"\s+", " ", s.lower()).strip() if isinstance(s, str) else ""  # missing text is NaN on newer pandas
 
 
 def locate(excerpts, first, msgs):
@@ -26,7 +26,7 @@ def locate(excerpts, first, msgs):
     return out
 
 
-assert locate(["fix it", "ok go", "fix it", "nope"], "please FIX IT now", ["ok go", "fix it again"]) == [-1, 0, 1, None]
+assert locate(["fix it", "ok go", "fix it", "nope"], "please FIX IT now", ["ok go", float("nan"), "fix it again"]) == [-1, 0, 2, None]
 
 t = pd.read_parquet(D / "raw/swe_together/data/test-00000-of-00001.parquet").set_index("task_id")
 m = pd.read_parquet(D / "swt/swt_mapping.parquet").dropna(subset=["session_id"]).sort_values("task_id")
@@ -40,7 +40,7 @@ with open(D / "swt/swt_gold.jsonl", "w", encoding="utf8") as f:
     for r, split in zip(m.itertuples(), live):
         intents = json.loads(t.loc[r.task_id].oracle_intents)
         s = cp[cp.session_id == r.session_id]
-        first = next((p for p in s.first_prompt if p), "")
+        first = next((p for p in s.first_prompt if isinstance(p, str) and p), "")
         for i, k in zip(intents, locate([i.get("verbatim_excerpt") for i in intents], first, s.real_message.tolist())):
             row = None if k is None or k < 0 else s.iloc[k]
             i["trigger"] = None if k is None else "session_start" if k < 0 else row.agent_turn_type
